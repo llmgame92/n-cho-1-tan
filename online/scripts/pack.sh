@@ -3,7 +3,7 @@
 # 作業ツリーではなく、コミット済みの中身（git archive HEAD）から作る（コミットしていない変更・手元の秘密・生成物を入れない）。
 # 入れるもの：README.md・core/・site/・試験用の項目を外した package.json と、それに合わせた package-lock.json
 #             （wrangler とその依存だけ。版はリポジトリの lock と同じに固定する：scripts/prune-lock.mjs）。
-# 入れないもの：zip 自体・node_modules・.wrangler・.dev.vars・運営者用の admin.sh・試験（test/・e2e/・wrangler.test.jsonc）。
+# 入れないもの：zip 自体・node_modules・.wrangler・.dev.vars・運営者用の admin.sh・試験（test/・e2e/・wrangler.test.jsonc・wrangler.e2e.jsonc）。
 # core/wrangler.jsonc の MAINTENANCE は、リポジトリで "1"（停止モード）にしてあっても、zip の中では必ず "0" にする。
 set -e
 cd "$(dirname "$0")/.."
@@ -38,7 +38,7 @@ node -e '
 node scripts/prune-lock.mjs "$SRC/package-lock.json" "$TMP/pkg/package.json" "$TMP/pkg/package-lock.json"
 
 cp "$SRC/README.md" "$TMP/pkg/"
-rsync -a --exclude 'wrangler.test.jsonc' "$SRC/core" "$TMP/pkg/"
+rsync -a --exclude 'wrangler.test.jsonc' --exclude 'wrangler.e2e.jsonc' "$SRC/core" "$TMP/pkg/"
 rsync -a --exclude 'public/download' "$SRC/site" "$TMP/pkg/"
 
 # 停止モードのまま配らない

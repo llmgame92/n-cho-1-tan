@@ -45,10 +45,11 @@ export function viewSelect(v) {
     (hasJoker ? (
       '<div class="panel joker-panel">' +
         '<div class="joker-head">' +
-          '<label class="setting-label m-0" for="joker-input">👑 JOKER：オリジナル長所を入力</label>' +
+          // 読み上げの名前は見えるラベルの文そのもの（WCAG 2.5.3 Label in Name。aria-label で上書きしない）
+          '<label class="setting-label m-0" for="joker-input">👑 JOKER：オリジナル長所を入力（30文字まで）</label>' +
           '<button type="button" class="btn subtle" data-action="summon-joker">🎲 切り札アイデアを召喚</button>' +
         '</div>' +
-        '<input id="joker-input" type="text" maxlength="30" aria-label="JOKER の長所（30文字まで）" value="' + esc(S.jokerText) + '" data-bind="joker" placeholder="例：短所すら愛嬌に見える圧倒的な人柄" />' +
+        '<input id="joker-input" type="text" maxlength="30" value="' + esc(S.jokerText) + '" data-bind="joker" placeholder="例：短所すら愛嬌に見える圧倒的な人柄" />' +
       '</div>'
     ) : '')
   );
