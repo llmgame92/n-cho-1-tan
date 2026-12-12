@@ -8,11 +8,13 @@
     "dev": "cd core && wrangler dev -c wrangler.dev.jsonc --ip 0.0.0.0 --port 8787",
     "test": "node --test test/*.test.js",
     "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js",
+    "e2e": "playwright test",
     "deploy:core": "cd core && wrangler deploy",
     "deploy:site": "cd site && wrangler pages deploy --branch main",
     "pack": "sh scripts/pack.sh"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "wrangler": "^4.173.1"
   }
 }
