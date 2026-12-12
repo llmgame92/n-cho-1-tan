@@ -15,7 +15,8 @@ export const SFX = {
         if (!AC) return null;
         this.ctx = new AC();
       }
-      if (this.ctx.state === "suspended") this.ctx.resume();
+      // resume() は、ページを離れると Firefox が「Navigated away from page」で打ち切る。音が鳴らないだけなので受け止めて捨てる
+      if (this.ctx.state === "suspended") { const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
       return this.ctx;
     } catch (e) {
       return null;

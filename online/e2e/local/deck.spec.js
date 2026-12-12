@@ -7,6 +7,9 @@ import {
 } from "../support/local.js";
 import { createRoom } from "../support/online.js";
 
+// 見た目のトースト（同じ文は読み上げ用の role="status" の欄にも入るので、getByText だと2つに当たる）
+const toast = (page, text) => page.locator(".toast.show", { hasText: text });
+
 test.use({ baseURL: LOCAL_URL });
 
 test("デッキ編集：カードを追加・外す・戻す・削除でき、読み込み直しても残る", async ({ page }) => {
@@ -17,13 +20,13 @@ test("デッキ編集：カードを追加・外す・戻す・削除でき、�
 
   // 短所を1枚足す
   await addDeckCard(dialog, "flaws", "E2Eで足した短所");
-  await expect(page.getByText("「E2Eで足した短所」を追加しました")).toBeVisible();
+  await expect(toast(page, "「E2Eで足した短所」を追加しました")).toBeVisible();
   await expect(deckTab(dialog, "flaws", start.flaws + 1)).toBeVisible();
   await expect(dialog.getByText("追加したカード（1枚）")).toBeVisible();
   await expect(deckRow(dialog, "E2Eで足した短所")).toContainText("追加");
   // 同じカードは足せない
   await addDeckCard(dialog, "flaws", "E2Eで足した短所");
-  await expect(page.getByText("同じカードがすでにあります")).toBeVisible();
+  await expect(toast(page, "同じカードがすでにあります")).toBeVisible();
   await expect(deckTab(dialog, "flaws", start.flaws + 1)).toBeVisible();
 
   // 初期カードを外す → 戻す
@@ -68,7 +71,7 @@ test("デッキ不足：対戦4人に長所が足りないと警告が出て始�
   await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
 
   await page.getByRole("button", { name: "対戦をはじめる（3回戦）" }).click();
-  await expect(page.getByText("デッキが足りません（長所があと1枚必要です）", { exact: true })).toBeVisible(); // トースト
+  await expect(toast(page, "デッキが足りません（長所があと1枚必要です）")).toBeVisible();
   await expect(localTitle(page)).toBeVisible();
 
   // 1枚戻すと警告が消え、始められる
