@@ -57,6 +57,17 @@ test("M5：無料枠・容量の例外だけ 503 capacity、ほかの例外は 5
   assert.equal(isCapacityError(new Error("Durable Object is overloaded. Too many requests queued.")), true);
   assert.equal(isCapacityError(new TypeError("Cannot read properties of undefined (reading 'x')")), false);
   assert.equal(isCapacityError(null), false);
+  // 不具合（RangeError・TypeError など）は、文面に容量らしい語があっても internal
+  assert.equal(isCapacityError(new RangeError("Maximum call stack size exceeded")), false);
+  assert.equal(isCapacityError(new RangeError("Invalid array length")), false);
+  assert.equal(isCapacityError(new TypeError("quota is not a function")), false);
+  assert.equal(isCapacityError(new ReferenceError("storage limit is not defined")), false);
+  // 一般的な語だけでは容量切れにしない
+  for (const m of ["Exceeded the deadline", "value exceeded", "too many requests", "limit"]) assert.equal(isCapacityError(new Error(m)), false, m);
+  // 容量に特有の文面
+  for (const m of ["Exceeded allowed volume of requests in Durable Objects free tier.", "Daily quota reached", "SQLITE_FULL: database or disk is full",
+    "Durable Object storage limit exceeded"]) assert.equal(isCapacityError(new Error(m)), true, m);
+  assert.equal(errorResponse(new RangeError("Maximum call stack size exceeded")).status, 500);
   const r1 = errorResponse(new TypeError("bug"));
   assert.equal(r1.status, 500);
   assert.deepEqual(await r1.json(), { ok: false, error: "internal" });
