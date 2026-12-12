@@ -8,7 +8,10 @@ import {
 } from "../../local/public/js/rules.js";
 import { cpuMove, cpuVote, cpuJokerText } from "../../local/public/js/cpu.js";
 import { wrapLines, cardLayout } from "../../local/public/js/share-image.js";
-import { loadDeck, saveDeck, loadSoundOn, saveSoundOn, DECK_STORAGE_KEY } from "../../local/public/js/storage.js";
+import {
+  loadDeck, saveDeck, loadSoundOn, saveSoundOn, DECK_STORAGE_KEY,
+  loadGuideSeen, saveGuideSeen, loadHintsSeen, saveHintSeen, GUIDE_STORAGE_KEY, HINTS_STORAGE_KEY
+} from "../../local/public/js/storage.js";
 import { newSolo } from "../../local/public/js/state.js";
 
 function seeded(seed) {
@@ -156,6 +159,37 @@ test("保存の読み書き：壊れた JSON は「読めなかった」とし�
     assert.equal(loadDeck().status, "unavailable");
     assert.equal(saveDeck(r.edit), false);
     assert.equal(loadSoundOn(), true);
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test("保存の読み書き：遊び方ガイドと初回だけのヒントは、見たかどうかだけを残す（壊れた値・知らない名前は読まない）", () => {
+  const mem = new Map();
+  globalThis.window = { localStorage: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } };
+  try {
+    assert.equal(loadGuideSeen(), false);
+    saveGuideSeen();
+    assert.equal(mem.get(GUIDE_STORAGE_KEY), "seen");
+    assert.equal(loadGuideSeen(), true);
+
+    assert.deepEqual([...loadHintsSeen()], []);
+    saveHintSeen("pick");
+    saveHintSeen("知らない名前");
+    assert.deepEqual(JSON.parse(mem.get(HINTS_STORAGE_KEY)), { pick: true });
+    saveHintSeen("vote");
+    assert.deepEqual([...loadHintsSeen()].sort(), ["pick", "vote"]);
+    mem.set(HINTS_STORAGE_KEY, "{壊れた");
+    assert.deepEqual([...loadHintsSeen()], []);
+    mem.set(HINTS_STORAGE_KEY, JSON.stringify({ pick: "yes", vote: true, other: true }));
+    assert.deepEqual([...loadHintsSeen()], ["vote"]);
+
+    // localStorage が使えない環境では、毎回自動で出し続けないように「見た」として扱う
+    globalThis.window = { get localStorage() { throw new Error("SecurityError"); } };
+    assert.equal(loadGuideSeen(), true);
+    assert.deepEqual([...loadHintsSeen()].sort(), ["pick", "vote"]);
+    saveGuideSeen();
+    saveHintSeen("pick");
   } finally {
     delete globalThis.window;
   }
