@@ -36,7 +36,7 @@ test("2人で部屋を作って参加し、N長2短・JOKER・CPU・自作カー
     { kind: "strength", text: "E2Eホストの自作長所" },
     { kind: "flaw", text: "E2Eホストの自作短所" }
   ]);
-  // 出したカードが確認画面に並ぶことは、アプリの不具合のため下の test.fixme で別に確かめる
+  // 出したカードが確認画面に並ぶことは、下の試験で別に確かめる
   await submitCustomCards(guest, [{ kind: "strength", text: "E2Eゲストの自作長所" }]);
 
   // 1回戦：自作の短所が先に出る。N長2短なので2枚目の短所は伏せてあり、JOKER が手札にある
@@ -80,12 +80,8 @@ test("2人で部屋を作って参加し、N長2短・JOKER・CPU・自作カー
   }
 });
 
-// アプリの不具合（2026-12-12 に見つけた。直るまで fixme）：
-// 自作カードを「これで決定」で出すと、確認画面に出したカードが並ばず、常に「自作カードなしで参加します」と出る。
-// サーバーにはカードが届いていて対戦では使われる（上の試験で確かめている）。表示だけの問題。
-// 原因：画面（site/public/js/views/room.js の viewCustom）は参加者一覧の自分の行の custom を読むが、
-// サーバー（core/src/game.js の viewFor）は custom を参加者一覧に入れず、you.custom にだけ入れている。
-test.fixme("自作カードを出すと、確認画面に出したカードが並ぶ", async ({ page }) => {
+// 2026-12-12 に見つけた不具合（確認画面に常に「自作カードなしで参加します」と出た）の回帰試験。
+test("自作カードを出すと、確認画面に出したカードが並ぶ", async ({ page }) => {
   await createRoom(page, "確認画面");
   await page.getByRole("button", { name: "＋ CPU を入れる" }).click();
   await startGame(page);
