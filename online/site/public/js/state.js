@@ -1,28 +1,62 @@
-// N長1短 online の画面: 画面の状態（S）。ゲームの本当の状態はサーバーが持ち、ここは表示と入力中の内容だけ。
+// N長1短 online の画面: 画面の状態（S）と、そこから読み取るだけの関数。
+// ゲームの本当の状態はサーバーが持ち、ここは表示と入力中の内容だけ。通信の接続そのものは net.js が持つ。
 
 import { loadName } from "./storage.js";
+
+// 自作カードの入力欄の初期値（長所・長所・短所）
+export function blankCustom() {
+  return [{ kind: "strength", text: "" }, { kind: "strength", text: "" }, { kind: "flaw", text: "" }];
+}
 
 export const S = {
   screen: "title",          // title | queue | room | down
   down: null,               // { limited: bool } つながらない理由
   name: loadName(),
   joinCode: "",
-  ws: null,
-  wsKind: null,             // match | room
-  code: null,
-  view: null,
+  code: null,               // いま入っている（入ろうとしている）部屋のコード
+  view: null,               // サーバーから届いた最新の state
   offset: 0,                // サーバー時刻 - 手元の時刻
-  queue: null,
-  sel: [],
+  queue: null,              // ランダムマッチの待ち状況 { waiting, startAt }
+  sel: [],                  // 選んでいる手札の番号（選んだ順）
   jokerText: "",
-  custom: [{ kind: "strength", text: "" }, { kind: "strength", text: "" }, { kind: "flaw", text: "" }],
+  custom: blankCustom(),
+  deckInput: "",            // 共有デッキの入力欄
   lastStatus: null,
   lastRound: 0,
-  reconnectTries: 0,
-  reconnectTimer: null,
-  leaving: false,
-  connState: "ok",          // ok | reconnecting
-  composing: false,
-  renderPending: false,
-  pingTimer: null
+  codeError: "",            // 部屋コードの入力の誤り（タイトルの入力欄の下に出す）
+  connState: "ok",          // ok | connecting | reconnecting | replaced（別のタブで開いた）| failed（4009）
+  reconn: { tries: 0, nextAt: 0, reason: null },   // つなぎ直しの回数・次に試す時刻・帯の文言（null | offline | limited | server）
+  pending: {},              // 送ったが、まだ結果の state が来ていない操作（二度押しを防ぐ。actions.js）
+  busy: {},                 // HTTP で待っている操作（部屋を作る）
+  deckSent: null,           // 読み込みを頼んだ共有デッキ（読み込めたら入力欄を空にする。失敗したら残す）
+  barsShown: "",            // 開票バーを伸ばした回（"回/段階"。描き直しで伸び直さない）
+  flipShown: 0,             // 2枚目の短所をめくって見せた回
+  composing: false,         // 日本語の変換中は描き直さない
+  renderPending: false
 };
+
+export function me() { return S.view ? S.view.players.find(p => p.id === S.view.youId) || null : null; }
+export function isHost() { return !!S.view && S.view.hostId === S.view.youId; }
+// 入力中の短所（文を書いたもの）の数
+export function countFlaws() { return S.custom.filter(c => c.kind === "flaw" && c.text.trim()).length; }
+// 自分があと何枚、短所を入れられるか（サーバーの you.customFlawsLeft から入力中の分を引く。負なら入れすぎ）
+export function flawRoom(v) {
+  const left = v.you && Number.isFinite(v.you.customFlawsLeft) ? v.you.customFlawsLeft : Number(v.customFlawLimit) || 0;
+  return left - countFlaws();
+}
+
+// 招待 URL（このサーバーのトップに ?r=<部屋コード>）
+export function inviteUrl() { return location.origin + location.pathname + "?r=" + S.code; }
+export function serverNow() { return Date.now() + S.offset; }
+export function secondsLeft(deadline) {
+  if (!deadline) return null;
+  return Math.max(0, Math.ceil((deadline - serverNow()) / 1000));
+}
+
+// 最終結果の優勝者（同点なら全員）。ranking はサーバーが点数の高い順に並べたもの。
+export function winnersOf(ranking) {
+  const r = ranking || [];
+  if (!r.length) return [];
+  const max = Math.max(...r.map(x => x.score));
+  return r.filter(x => x.score === max);
+}

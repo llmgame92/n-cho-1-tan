@@ -1,31 +1,102 @@
-// N長1短 online の画面: ブラウザ（localStorage）に保存するもの。localStorage を読み書きするのはこのファイルだけ。
-// キーは次の3種類だけで、Cookie は使わない。
-//   n1on.name              … 自分で入れた名前（文字列）
-//   n1on.tok.<部屋コード>   … その部屋に入り直すための合言葉（サーバーが発行した UUID）
-//   n1on.banner.closedAt   … 画面下のバナーの × を押した時刻（ミリ秒の数字の文字列）
+// N長1短 online の画面: ブラウザ（localStorage）に保存するもの。localStorage を読み書きするのはこのファイルだけ。Cookie・sessionStorage は使わない。
+//   n1on.name              … 自分で入れた名前（前後の空白を除いて12文字まで）
+//   n1on.tok.<部屋コード>   … その部屋に入り直すための合言葉。JSON {t: サーバーが発行した UUID, at: 保存した時刻}
+//                            起動時に、12時間より古いもの・形の違うもの・20件を超えた古いものを消す
+//   n1on.banner.closedAt   … 画面下のバナーの × を押した時刻（ミリ秒）。未来の時刻・数でないものは起動時に消す
+// 書きかけの自作カード・選んでいるカードは、ブラウザでなくサーバーの下書き（draft）に置く（draft.js）。
+// 読んだ値は形を確かめてから使う（手で書き換えられていても画面が壊れないように）。
 // 保存できないブラウザ（プライベートモードなど）でも動くよう、失敗は黙って無視する。
 
+import { isRoomCode } from "./config.js";
+
 const NAME_KEY = "n1on.name";
-const TOKEN_KEY = code => "n1on.tok." + code;
+const TOKEN_PREFIX = "n1on.tok.";
 const BANNER_KEY = "n1on.banner.closedAt";
 
+const NAME_MAX = 12;   // 名前の入力欄の maxlength（views/title.js）と同じ
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const TOKEN_MAX = 20;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function get(store, key) { try { return store.getItem(key); } catch (e) { return null; } }
+function set(store, key, value) { try { store.setItem(key, value); } catch (e) { /* noop */ } }
+function del(store, key) { try { store.removeItem(key); } catch (e) { /* noop */ } }
+function local() { try { return window.localStorage; } catch (e) { return null; } }
+
+// 名前：制御文字を除き、前後の空白（全角の空白も）を除いて、12文字まで
+export function cleanName(raw) {
+  const s = String(raw == null ? "" : raw).replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return Array.from(s).slice(0, NAME_MAX).join("");
+}
 export function loadName() {
-  try { return localStorage.getItem(NAME_KEY) || ""; } catch (e) { return ""; }
+  const ls = local();
+  if (!ls) return "";
+  const raw = get(ls, NAME_KEY);
+  if (raw == null) return "";
+  const name = cleanName(raw);
+  if (name !== raw) { if (name) set(ls, NAME_KEY, name); else del(ls, NAME_KEY); }
+  return name;
 }
 export function saveName(name) {
-  try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* noop */ }
-}
-export function getToken(code) {
-  try { return localStorage.getItem(TOKEN_KEY(code)) || ""; } catch (e) { return ""; }
-}
-export function setToken(code, token) {
-  try { localStorage.setItem(TOKEN_KEY(code), token); } catch (e) { /* noop */ }
+  const ls = local();
+  if (!ls) return;
+  const n = cleanName(name);
+  if (n) set(ls, NAME_KEY, n); else del(ls, NAME_KEY);
 }
 
-// バナーの × を押した時刻（無い・読めないときは 0）
+// 合言葉
+function readToken(raw) {
+  if (typeof raw !== "string") return null;
+  if (UUID_RE.test(raw)) return { t: raw, at: 0, legacy: true };   // 以前の形（文字列だけ）
+  try {
+    const o = JSON.parse(raw);
+    if (o && typeof o.t === "string" && UUID_RE.test(o.t) && Number.isFinite(o.at) && o.at > 0) return { t: o.t, at: o.at };
+  } catch (e) { /* 形が違う */ }
+  return null;
+}
+export function getToken(code) {
+  const ls = local();
+  if (!ls || !isRoomCode(code)) return "";
+  const tok = readToken(get(ls, TOKEN_PREFIX + code));
+  return tok ? tok.t : "";
+}
+export function setToken(code, token) {
+  const ls = local();
+  if (!ls || !isRoomCode(code) || typeof token !== "string" || !UUID_RE.test(token)) return;
+  set(ls, TOKEN_PREFIX + code, JSON.stringify({ t: token, at: Date.now() }));
+}
+// 起動時に1回：古い・形の違う合言葉を消し（以前の形の文字列は、いまの時刻を付けて残す）、読めないバナーの時刻も消す
+export function pruneStorage() {
+  const ls = local();
+  if (!ls) return;
+  loadBannerClosedAt();
+  const now = Date.now();
+  const keep = [];
+  let keys = [];
+  try { keys = Object.keys(ls).filter(k => k.startsWith(TOKEN_PREFIX)); } catch (e) { return; }
+  for (const k of keys) {
+    const tok = readToken(get(ls, k));
+    const code = k.slice(TOKEN_PREFIX.length);
+    if (!tok || !isRoomCode(code) || tok.at > now || (!tok.legacy && now - tok.at > TOKEN_TTL_MS)) { del(ls, k); continue; }
+    if (tok.legacy) { tok.at = now; set(ls, k, JSON.stringify({ t: tok.t, at: now })); }
+    keep.push({ k, at: tok.at });
+  }
+  keep.sort((a, b) => b.at - a.at).slice(TOKEN_MAX).forEach(x => del(ls, x.k));
+}
+
+// バナーの × を押した時刻（無い・読めない・未来・数でないときは 0 で、その値は消す）
 export function loadBannerClosedAt() {
-  try { return Number(localStorage.getItem(BANNER_KEY) || 0); } catch (e) { return 0; }
+  const ls = local();
+  if (!ls) return 0;
+  const raw = get(ls, BANNER_KEY);
+  if (raw == null) return 0;
+  const at = Number(raw);
+  if (Number.isFinite(at) && at > 0 && at <= Date.now()) return at;
+  del(ls, BANNER_KEY);
+  return 0;
 }
 export function saveBannerClosedAt(at) {
-  try { localStorage.setItem(BANNER_KEY, String(at)); } catch (e) { /* noop */ }
+  const ls = local();
+  if (ls) set(ls, BANNER_KEY, String(Math.floor(at)));
 }
+

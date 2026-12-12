@@ -10,22 +10,21 @@ const BANNER_HIDE_MS = 3 * 60 * 60 * 1000; // × を押したら、そのプレ�
 // 押した時刻をブラウザに保存し、3時間は別のタブ・読み込み直し・再接続でも出さない。
 // 保存できないブラウザでも、開いているページの中では出さない。
 // ---------------------------------------------------------------------------
-let bannerClosedInPage = false;
+let closedAt = null;   // 最初に描くときに1回だけ読む（描き直しのたびに localStorage を読まない）
 function bannerClosed() {
-  if (bannerClosedInPage) return true;
-  const at = loadBannerClosedAt();
-  return at > 0 && Date.now() - at < BANNER_HIDE_MS;
+  if (closedAt === null) closedAt = loadBannerClosedAt();
+  return closedAt > 0 && Date.now() - closedAt < BANNER_HIDE_MS;
 }
 export function closeBanner() {
-  bannerClosedInPage = true;
-  saveBannerClosedAt(Date.now());
+  closedAt = Date.now();
+  saveBannerClosedAt(closedAt);
   renderBanner();
 }
 export function renderBanner() {
   let el = document.getElementById("pr-banner");
   const show = IS_OFFICIAL && !bannerClosed();
   document.body.classList.toggle("has-banner", show);
-  if (!show) { if (el) el.remove(); document.body.style.removeProperty("--banner-h"); return; }
+  if (!show) { if (el) el.remove(); document.body.style.removeProperty("--pr-h"); return; }
   if (el) return;
   el = document.createElement("aside");
   el.id = "pr-banner";
@@ -38,10 +37,11 @@ export function renderBanner() {
       '<span class="pr-text"><strong>こんなゲーム、AI で作りたい人へ</strong><small>YouTube「LLM実験ノート」で AI を試そう</small></span>' +
       '<span class="pr-cta">見る ▶</span>' +
     '</a>' +
-    '<button type="button" class="pr-close" aria-label="このお知らせを閉じる" onclick="closeBanner()">×</button>';
+    '<button type="button" class="pr-close" aria-label="このお知らせを閉じる" data-action="close-banner">×</button>';
   document.body.appendChild(el);
-  // 端末ごとに文字の幅が違うので、実際の高さを測って下の決定ボタンなどをその上に置く
-  const fit = () => { if (el.isConnected) document.body.style.setProperty("--banner-h", el.offsetHeight + "px"); };
+  // 端末ごとに文字の幅が違うので、実際の高さを --pr-h に入れ、下の決定ボタンなどをその上に置く（CSSOM なので CSP の style-src に触れない）。
+  // 長所を選ぶ・投票のあいだと、高さの低い画面（横向きのスマホ）では出さない（online.css が --banner-h を 0 にする）
+  const fit = () => { if (el.isConnected) document.body.style.setProperty("--pr-h", el.offsetHeight + "px"); };
   fit();
   if (window.ResizeObserver) new ResizeObserver(fit).observe(el);
   else window.addEventListener("resize", fit);

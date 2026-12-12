@@ -1,6 +1,14 @@
-// N長1短 online の画面: 画面の部品（ポジション・短所・点数・カードのチップなど）。
+// N長1短 online の画面: 画面の部品（ポジション・短所・点数・カードのチップ・残り時間など）。
+// サーバーから届いた文字は esc()、数字は Number() を通してから HTML に入れる。
 
 import { esc } from "../util.js";
+import { S, secondsLeft } from "../state.js";
+
+export function timerHtml(deadline, label) {
+  if (!deadline) return "";
+  const d = Number(deadline) || 0;
+  return '<span class="pill timer-pill" data-deadline="' + d + '">' + esc(label || "残り") + ' <strong class="timer-num">' + secondsLeft(d) + '</strong>秒</span>';
+}
 
 export function playerBadges(p, v) {
   return (
@@ -11,8 +19,10 @@ export function playerBadges(p, v) {
   );
 }
 
-export function segBtn(enabled, active, onclick, label) {
-  return '<button type="button" class="seg-btn ' + (active ? 'active' : '') + '"' + (enabled ? ' onclick="' + onclick + '"' : ' disabled') + '>' + esc(label) + '</button>';
+// 設定の切り替えボタン（ホストだけ押せる）。setting と value は決まった値だけを渡す。
+export function segBtn(enabled, active, setting, value, label) {
+  return '<button type="button" class="seg-btn ' + (active ? 'active' : '') + '" aria-pressed="' + !!active + '"' +
+    (enabled ? ' data-action="set-setting" data-setting="' + esc(setting) + '" data-value="' + esc(value) + '"' + busyAttr("settings") : ' disabled') + '>' + esc(label) + '</button>';
 }
 
 export function positionBanner(pos) {
@@ -29,10 +39,23 @@ export function positionBanner(pos) {
   );
 }
 
+// 送った操作の結果を待っているあいだは押しても何もしない（二度押しを防ぐのは actions.js の sendOnce）。
+// disabled にするとキーボードのフォーカスが外れて見出しへ飛ぶので、aria-disabled と aria-busy で伝える
+const BUSY = ' aria-disabled="true" aria-busy="true"';
+export function busyAttr(key) { return S.pending[key] ? BUSY : ''; }
+
+// 各画面の見出し（h1）。visible でなければ読み上げだけ。フォーカスの戻り先にもなる（render.js）
+export function screenH1(text, visible) {
+  return '<h1 class="' + (visible ? 'hero-title' : 'sr-only') + '" tabindex="-1">' + esc(text) + '</h1>';
+}
+
 export function byTag(by) { return by ? '<span class="by-tag">✍️ ' + esc(by) + ' 作</span>' : ''; }
 
 export function flawsHtml(v) {
   const bj = v.settings.rule === "blackjack";
+  // 2枚目の短所：はじめて表になった描画では裏向きのまま描き、render.js の revealFlip() が flipped を付けてめくる
+  const open = !!v.flaws.hidden;
+  const flipNow = open && S.flipShown !== v.round;
   return (
     '<div class="flaw-grid">' +
       '<div class="flaw-card">' +
@@ -41,10 +64,10 @@ export function flawsHtml(v) {
       '</div>' +
       (bj ? (
         '<div class="flip-wrap">' +
-          '<div class="flip-inner ' + (v.flaws.hidden ? 'flipped' : '') + '">' +
+          '<div class="flip-inner' + (open && !flipNow ? ' flipped' : '') + '"' + (flipNow ? ' data-flip-pending="1"' : '') + '>' +
             '<div class="flip-face flip-front">' +
-              '<div style="font-size:11px; font-weight:900; letter-spacing:0.12em;">◆ 短所 ②（裏向き） ◆</div>' +
-              '<div style="font-size:12px; margin-top:4px; opacity:0.85;">全員の提出後にオープン</div>' +
+              '<div class="flip-front-title">◆ 短所 ②（裏向き） ◆</div>' +
+              '<div class="flip-front-sub">全員の提出後にオープン</div>' +
             '</div>' +
             '<div class="flip-face flip-back">' +
               '<div class="flaw-kicker">短所 ②（オープン）</div>' +
@@ -62,8 +85,9 @@ export function scoreStrip(v, flagFn) {
     '<div class="score-strip">' +
       v.players.map(p => (
         '<div class="score-chip ' + (p.id === v.youId ? 'active' : '') + '">' +
-          '<span><strong>' + esc(p.name) + '</strong> ' + (flagFn ? flagFn(p) : '') + (!p.isAI && !p.connected ? ' <span class="muted">（切断中）</span>' : '') + '</span>' +
-          '<strong style="color:var(--gold-light);">' + p.score + 'pt</strong>' +
+          '<strong class="score-name">' + esc(p.name) + '</strong>' +
+          '<span class="score-flag">' + (flagFn ? flagFn(p) : '') + (!p.isAI && !p.connected ? ' <span class="muted">（切断中）</span>' : '') + '</span>' +
+          '<strong class="gold-text">' + Number(p.score) + 'pt</strong>' +
         '</div>'
       )).join("") +
     '</div>'
@@ -75,15 +99,16 @@ export function chipHtml(c) {
 }
 
 export function presCard(p, v, extra) {
-  const hasContra = (p.selected || []).some(c => c.contra);
+  const sel = p.selected || [];
+  const hasContra = sel.some(c => c.contra);
   return (
     '<div>' +
-      '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:9px; gap:6px;">' +
-        '<strong style="font-size:15px;">' + esc(p.name) + (p.id === v.youId ? ' <span class="muted">（自分）</span>' : '') + '</strong>' +
-        '<span class="pill ivory">' + (p.selected || []).length + '枚</span>' +
+      '<div class="pres-head">' +
+        '<strong class="pres-name">' + esc(p.name) + (p.id === v.youId ? ' <span class="muted">（自分）</span>' : '') + '</strong>' +
+        '<span class="pill ivory">' + sel.length + '枚</span>' +
       '</div>' +
-      '<div class="chip-list">' + ((p.selected || []).length ? p.selected.map(chipHtml).join("") : '<span class="muted-dark">カードなし</span>') + '</div>' +
-      (p.timedOut ? '<span class="muted-dark" style="display:block; margin-top:6px;">⏱ 時間切れ（CPU が代わりに選びました）</span>' : '') +
+      '<div class="chip-list">' + (sel.length ? sel.map(chipHtml).join("") : '<span class="muted-dark">カードなし</span>') + '</div>' +
+      (p.timedOut ? '<span class="muted-dark timeout-note">⏱ 時間切れ（' + (p.usedDraft ? '選びかけの下書きを出しました' : 'CPU が代わりに選びました') + '）</span>' : '') +
       (hasContra ? '<span class="contra-stamp">⚠️ 矛盾発生！</span>' : '') +
       (extra || '') +
     '</div>'
