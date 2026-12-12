@@ -1,24 +1,40 @@
 // N長1短 online の画面: 画面の流れ（タイトル・マッチング・部屋・つながらない画面）の切り替えと、
 // サーバーから届いたメッセージの受け取り。通信そのものは net.js / api.js、描画は render.js。
+//
+// つなぎ直しの決まり（docs/PROTOCOL.md の「閉じるときの番号」）
+//   ・部屋のコードがあるあいだは「つながらない画面」に移らず、部屋の画面の上に「再接続中」の帯を出して、
+//     上限つきの指数バックオフ（0.5秒から倍々・最大10秒・±20%）で無期限につなぎ直す
+//   ・サーバーの稼働確認（/api/health）は、帯の文言を選ぶためだけに使う
+//   ・画面が戻ってきたとき（visibilitychange）・回線が戻ったとき（online）は待たずにすぐつなぎ直す
+//   ・4000（入れない）・4002（抜けた）・4003（外された）・4004（部屋が無い）はタイトルへ。4001（別のタブ）は
+//     「このタブで続ける」を押すまで待つ。4009（大きすぎる）は自動ではつなぎ直さない
+//   ・一度もつながらないまま切れたら GET /api/rooms/<コード> で確かめ、404・400 なら「部屋が見つかりません」
 
 import { S, blankCustom } from "./state.js";
 import { getToken, saveName, setToken } from "./storage.js";
+import { badCodeChars, isRoomCode, normalizeCode } from "./config.js";
 import { showToast } from "./util.js";
 import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
 import * as net from "./net.js";
-import { checkOnline, postRoom } from "./api.js";
+import { checkOnline, postRoom, roomExists } from "./api.js";
 import { render } from "./render.js";
 
-let reconnectTimer = null;
-let reconnectTries = 0;
-let leaving = false;
+const RETRY_BASE_MS = 500;
+const RETRY_MAX_MS = 10000;
+const RATE_RETRY_MS = 3000;       // 4008（送りすぎ）のあとは少し待つ
+
+let retryTimer = null;
+let stopped = true;               // true のあいだは届いた close を無視する（自分で閉じた・タイトルへ戻った）
+const joinedCodes = new Set();    // このページで一度でも入れた部屋
 
 function scrollTop() { window.scrollTo({ top: 0, behavior: "smooth" }); }
 
-function closeSocket() {
-  leaving = true;
-  clearTimeout(reconnectTimer);
+function resetReconn() { S.reconn = { tries: 0, nextAt: 0, reason: null }; }
+
+function stopAll() {
+  stopped = true;
+  clearTimeout(retryTimer);
   net.disconnect();
 }
 
@@ -29,6 +45,9 @@ function requireName() {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// つながらない画面（部屋のコードが無いとき＝部屋を作る・ランダムマッチを始めるときだけ）
+// ---------------------------------------------------------------------------
 async function goDownIfUnavailable() {
   const r = await checkOnline();
   if (r.ok) return false;
@@ -36,11 +55,30 @@ async function goDownIfUnavailable() {
   return true;
 }
 
+// つながらない画面のあいだは、DOWN_RETRY_MS ごと（と回線が戻ったとき）に稼働を確かめ、戻ったらタイトルへ
+const DOWN_RETRY_MS = 20000;
+let downTimer = null;
+function armDownRetry() {
+  clearTimeout(downTimer);
+  downTimer = setTimeout(async () => {
+    if (S.screen !== "down") return;
+    const r = await checkOnline();
+    if (S.screen !== "down") return;
+    if (r.ok) { backToTitle(); showToast("サーバーにつながるようになりました"); return; }
+    if (S.down && S.down.limited !== r.limited) { S.down = { limited: r.limited }; render(); }
+    armDownRetry();
+  }, DOWN_RETRY_MS);
+}
+
 function showDown(limited) {
-  closeSocket();
+  stopAll();
+  armDownRetry();
   S.screen = "down";
   S.down = { limited: !!limited };
   S.view = null;
+  S.code = null;
+  S.connState = "ok";
+  resetReconn();
   SFX.buzzer();
   render();
   scrollTop();
@@ -49,117 +87,241 @@ function showDown(limited) {
 export async function retryOnline() {
   SFX.select();
   const r = await checkOnline();
-  if (r.ok) {
-    showToast("つながりました！");
-    if (S.code) connectRoom(S.code); else backToTitle();
-  } else {
-    S.down = { limited: r.limited };
-    render();
-    showToast("まだつながりません");
-  }
+  if (S.screen !== "down") return;
+  if (r.ok) { showToast("つながりました！"); backToTitle(); return; }
+  S.down = { limited: r.limited };
+  render();
+  showToast("まだつながりません");
+  armDownRetry();
 }
 
+// ---------------------------------------------------------------------------
+// ランダムマッチ
+// ---------------------------------------------------------------------------
 export function startMatch() {
   if (!requireName()) return;
   SFX.submit();
-  closeSocket();
-  leaving = false;
+  stopAll();
+  stopped = false;
   S.screen = "queue";
+  S.code = null;
+  S.view = null;
   S.queue = { waiting: 1, startAt: Date.now() + 20000 };
   render();
-  net.connect("/api/match?name=" + encodeURIComponent(S.name), "match", {
+  scrollTop();
+  net.connect("/api/match", "match", {
+    onOpen() { net.send({ type: "hello", name: S.name }); },
     onMessage(m) {
       if (m.type === "queue") {
         S.offset = Number(m.now) - Date.now() || 0;
         S.queue = { waiting: Number(m.waiting) || 1, startAt: Number(m.startAt) || Date.now() };
         render();
       } else if (m.type === "matched") {
-        setToken(m.code, m.token);
+        const code = normalizeCode(m.code);
+        if (!isRoomCode(code)) return;
+        if (typeof m.token === "string") setToken(code, m.token);
         SFX.roundWin();
-        connectRoom(m.code);
+        connectRoom(code);
       } else if (m.type === "error") {
-        showToast(String(m.message || ""));
+        showToast(String(m.message || "マッチングできませんでした"));
         backToTitle();
       }
     },
     async onClose(ev) {
-      if (leaving || S.screen !== "queue") return;
+      if (stopped || S.screen !== "queue") return;
       if (!ev.opened && await goDownIfUnavailable()) return;
+      if (S.screen !== "queue") return;
       showToast("マッチングの接続が切れました。もう一度お試しください");
       backToTitle();
     }
   });
 }
 
+// ---------------------------------------------------------------------------
+// 部屋を作る・入る
+// ---------------------------------------------------------------------------
 export async function createRoom() {
   if (!requireName()) return;
   SFX.submit();
   const r = await postRoom();
-  if (r.code) { connectRoom(r.code); return; }
-  if (await goDownIfUnavailable()) return;
+  if (S.screen !== "title") return;
+  if (r.code) {
+    const code = normalizeCode(r.code);
+    if (isRoomCode(code)) { connectRoom(code); return; }
+  }
+  if (r.status !== 400 && await goDownIfUnavailable()) return;
   SFX.buzzer();
-  showToast(r.error);
+  showToast(r.status === 429 ? "部屋を作る回数が多すぎます。少し待ってからお試しください" : r.error);
+}
+
+// 部屋コードの入力を確かめる。問題が無ければ ""、あれば画面に出す文。
+export function codeProblem(raw) {
+  const code = normalizeCode(raw);
+  if (!code) return "部屋コードを入れてください";
+  const bad = badCodeChars(code);
+  if (bad.length) {
+    return "部屋コードに「" + bad.join("・") + "」は使いません（読み間違えやすい 0・O・1・I・L は使わない決まりです）。もう一度見比べてください";
+  }
+  if (code.length !== 5) return "部屋コードは5文字です（いま" + code.length + "文字）";
+  return "";
 }
 
 export function joinRoom() {
   if (!requireName()) return;
-  const raw = String(S.joinCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (raw.length !== 5) { SFX.buzzer(); showToast("部屋コードは5文字です"); return; }
+  const problem = codeProblem(S.joinCode);
+  S.codeError = problem;
+  if (problem) {
+    SFX.buzzer();
+    showToast(problem);
+    render();
+    const el = document.getElementById("code-input");
+    if (el) el.focus();
+    return;
+  }
   SFX.submit();
-  connectRoom(raw);
+  connectRoom(normalizeCode(S.joinCode));
 }
 
 export function connectRoom(code) {
-  closeSocket();
-  leaving = false;
+  clearTimeout(retryTimer);
+  stopped = false;
+  if (S.code !== code) resetReconn();
   S.code = code;
   S.screen = "room";
-  if (!S.view || S.view.code !== code) { S.view = null; S.lastStatus = null; }
+  S.codeError = "";
+  if (!S.view || S.view.code !== code) { S.view = null; S.lastStatus = null; S.lastRound = 0; }
+  if (S.connState !== "reconnecting") S.connState = "connecting";
   render();
-  const token = getToken(code);
-  net.connect("/api/rooms/" + code + "/ws?token=" + encodeURIComponent(token) + "&name=" + encodeURIComponent(S.name), "room", {
-    onOpen() { reconnectTries = 0; S.connState = "ok"; },
-    onMessage(m) {
-      if (m.type === "joined") {
-        if (m.token) setToken(code, m.token);
-        try { history.replaceState(null, "", "?r=" + code); } catch (e) { /* noop */ }
-      } else if (m.type === "state") {
-        onState(m);
-      } else if (m.type === "error") {
-        SFX.buzzer();
-        showToast(String(m.message || ""));
-        if (m.fatal) { leaving = true; backToTitle(); }
-      }
+  let heard = false;   // この接続でサーバーから何か届いたか
+  net.connect("/api/rooms/" + code + "/ws", "room", {
+    onOpen() {
+      const token = getToken(code);
+      net.send(token ? { type: "hello", token, name: S.name } : { type: "hello", name: S.name });
     },
-    async onClose(ev) {
-      if (leaving) return;
-      if (ev.code >= 4000 && ev.code < 4100) return; // 拒否・置き換え・退出は再接続しない
-      if (!ev.opened && (reconnectTries === 0 || reconnectTries % 3 === 2) && await goDownIfUnavailable()) return;
-      scheduleReconnect();
-    }
+    onMessage(m) { heard = true; onRoomMessage(code, m); },
+    onClose(ev) { onRoomClose(code, ev, heard); }
   });
 }
 
-function scheduleReconnect() {
+function onRoomMessage(code, m) {
+  if (stopped || S.code !== code) return;
+  if (m.type === "joined") {
+    if (typeof m.token === "string") setToken(code, m.token);
+    joinedCodes.add(code);
+    try { history.replaceState(null, "", "?r=" + code); } catch (e) { /* noop */ }
+  } else if (m.type === "state") {
+    onState(m);
+  } else if (m.type === "error") {
+    SFX.buzzer();
+    showToast(String(m.message || ""));
+    if (m.fatal) leaveToTitle(null);   // 直後に 4000 / 4003 で閉じられる。理由はいまのトーストで出した
+  }
+}
+
+function onRoomClose(code, ev, heard) {
+  if (stopped || S.code !== code) return;
+  switch (ev.code) {
+    case 4000:   // 入れない（理由は直前の error で出している）
+    case 4003:   // ホストに外された
+      leaveToTitle(heard ? null : "部屋に入れませんでした");
+      return;
+    case 4002:   // 部屋から抜けた
+      leaveToTitle("部屋から抜けました");
+      return;
+    case 4004:   // 部屋が無くなった
+      roomGone(code);
+      return;
+    case 4001:   // 同じ人が別のタブ・端末でつないだ
+      clearTimeout(retryTimer);
+      S.connState = "replaced";
+      render();
+      return;
+    case 4009:   // メッセージが大きすぎる（画面の不具合）
+      clearTimeout(retryTimer);
+      S.connState = "failed";
+      render();
+      return;
+    case 4008:   // 送りすぎ
+      scheduleReconnect(RATE_RETRY_MS);
+      return;
+    default:     // 4408（hello が届かなかった）・回線断・サーバーの再起動・半開き
+      if (!joinedCodes.has(code) && !heard) { checkRoomThenRetry(code); return; }
+      scheduleReconnect(0);
+  }
+}
+
+// 一度も入れないまま切れた：部屋があるかを確かめる（無ければタイトルへ、確かめられなければつなぎ直す）
+async function checkRoomThenRetry(code) {
   S.connState = "reconnecting";
   render();
-  if (reconnectTries >= 12) {
-    showToast("サーバーにつながりません。時間をおいて開き直してください");
-    return;
-  }
-  const delay = Math.min(8000, 700 * Math.pow(1.6, reconnectTries++));
-  clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => { if (S.screen === "room" && S.code) connectRoom(S.code); }, delay);
+  const r = await roomExists(code);
+  if (stopped || S.code !== code) return;
+  if (r === "no") { roomGone(code); return; }
+  scheduleReconnect(0);
+}
+
+function roomGone(code) {
+  S.joinCode = code;
+  leaveToTitle("部屋が見つかりません（コードが違うか、時間がたって片付きました）");
+}
+
+function scheduleReconnect(minDelay) {
+  clearTimeout(retryTimer);
+  const tries = S.reconn.tries++;
+  const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * Math.pow(2, tries));
+  const delay = Math.max(minDelay, Math.round(base * (0.8 + Math.random() * 0.4)));
+  S.connState = "reconnecting";
+  S.reconn.nextAt = Date.now() + delay;
+  if (navigator.onLine === false) S.reconn.reason = "offline";
+  else if (tries === 1 || tries % 4 === 3) updateReason();
+  render();
+  retryTimer = setTimeout(() => { if (!stopped && S.code) connectRoom(S.code); }, delay);
+}
+
+// 帯の文言を選ぶためだけに稼働を確かめる（画面は移さない）
+async function updateReason() {
+  const r = await checkOnline();
+  if (S.connState !== "reconnecting") return;
+  S.reconn.reason = navigator.onLine === false ? "offline" : r.ok ? null : r.limited ? "limited" : "server";
+  render();
+}
+
+// 帯の「今すぐつなぐ」・別のタブの「このタブで続ける」・4009 のあとの「もう一度つなぐ」
+export function reconnectNow() {
+  if (!S.code) return;
+  SFX.select();
+  resetReconn();
+  if (S.connState === "replaced" || S.connState === "failed") S.connState = "connecting";
+  connectRoom(S.code);
+}
+
+// 回線が戻った・画面が前に戻ってきた：待たずにつなぎ直す（別のタブに渡したとき・止めたときは除く）
+function wake(probe) {
+  if (stopped || !S.code || S.screen !== "room") return;
+  if (S.connState === "replaced" || S.connState === "failed") return;
+  if (net.isOpen()) { if (probe) net.probeNow(5000); return; }
+  resetReconn();
+  connectRoom(S.code);
+}
+
+// ---------------------------------------------------------------------------
+// タイトルへ戻る・部屋から抜ける
+// ---------------------------------------------------------------------------
+function leaveToTitle(toast) {
+  backToTitle();
+  if (toast) showToast(toast);
 }
 
 export function backToTitle() {
-  closeSocket();
+  stopAll();
+  clearTimeout(downTimer);
   S.screen = "title";
   S.view = null;
   S.code = null;
   S.queue = null;
   S.connState = "ok";
   S.down = null;
+  resetReconn();
   try { history.replaceState(null, "", location.pathname); } catch (e) { /* noop */ }
   render();
   scrollTop();
@@ -171,12 +333,17 @@ export function leaveRoom() {
   backToTitle();
 }
 
+// ---------------------------------------------------------------------------
+// サーバーから届いた状態
+// ---------------------------------------------------------------------------
 function onState(v) {
+  const wasReconnecting = S.connState === "reconnecting" && S.reconn.tries > 0;
   const prev = S.lastStatus;
   const prevRound = S.lastRound;
   S.offset = Number(v.now) - Date.now() || 0;
   S.view = v;
   S.connState = "ok";
+  resetReconn();
   const changed = prev !== v.status || prevRound !== v.round;
   if (changed) {
     if (v.status === "select") { S.sel = []; S.jokerText = ""; }
@@ -187,6 +354,7 @@ function onState(v) {
   S.lastStatus = v.status;
   S.lastRound = v.round;
   render();
+  if (wasReconnecting) showToast("つながりました");
 }
 
 function playPhaseFx(v, prev) {
@@ -205,12 +373,17 @@ function playPhaseFx(v, prev) {
   } catch (e) { /* 音が鳴らない環境でも続ける */ }
 }
 
-// 起動時に1回だけ：画面が戻ってきたら、切れていればすぐつなぎ直す（スマホのスリープ明けなど）
+// 起動時に1回だけ
 export function initSession() {
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && S.screen === "room" && S.code && !net.isOpen()) {
-      reconnectTries = 0;
-      connectRoom(S.code);
-    }
+  resetReconn();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(true); });
+  window.addEventListener("online", () => {
+    if (S.screen === "down") { clearTimeout(downTimer); downTimer = null; retryOnline(); return; }
+    wake(false);
+  });
+  window.addEventListener("offline", () => {
+    if (stopped || !S.code || S.screen !== "room") return;
+    if (net.isOpen()) net.abandon("offline");
+    else { S.reconn.reason = "offline"; render(); }
   });
 }

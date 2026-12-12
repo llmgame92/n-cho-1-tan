@@ -107,3 +107,12 @@ body.has-banner .toast { bottom: calc(var(--banner-h, 64px) + 84px); }
 .pres-grid.flush { margin-bottom: 0; }
 .pres-card.leftover-card { padding: 13px; }
 .leftover-name { font-weight: 900; margin-bottom: 7px; }
+/* 部屋の画面の上の帯（再接続中・別のタブ・通信のエラー）。上のバーの中に出す */
+.conn-strip { max-width: 820px; margin: 8px auto 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; border-radius: var(--radius-sm); background: rgba(158,42,43,0.88); border: 1px solid #fca5a5; color: #fff; font-size: 0.8125rem; font-weight: 800; }
+.conn-strip[hidden] { display: none; }
+.conn-strip--alert { background: #6b1718; }
+.conn-strip-text { flex: 1 1 14em; min-width: 0; }
+.conn-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.conn-strip .btn.subtle { color: #fff; border-color: rgba(255,255,255,0.7); }
+.field-error { margin: 8px 0 0; color: #ffb4a8; font-weight: 800; font-size: 0.8125rem; }

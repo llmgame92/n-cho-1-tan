@@ -23,6 +23,7 @@ const CLICK = {
   "create-room": () => session.createRoom(),
   "join-room": () => session.joinRoom(),
   "retry-online": () => session.retryOnline(),
+  "reconnect-now": () => session.reconnectNow(),
   "back-to-title": () => session.backToTitle(),
   "copy-invite": () => A.copyInvite(),
   "copy-code": () => A.copyCode(),
@@ -44,7 +45,7 @@ const CLICK = {
 
 const BIND = {
   name: el => { S.name = el.value; },
-  joinCode: el => { S.joinCode = el.value; },
+  joinCode: el => { S.joinCode = el.value; S.codeError = ""; },
   deck: el => { S.deckInput = el.value; },
   joker: el => { S.jokerText = el.value; },
   custom: el => { const i = intIndex(el); if (S.custom[i]) S.custom[i].text = el.value; }

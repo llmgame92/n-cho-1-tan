@@ -42,9 +42,13 @@ export function viewTitle() {
       '<p class="muted mb-10">部屋コードか招待 URL を送って入ってもらいます。足りない席は CPU で埋められます。</p>' +
       '<button type="button" class="btn primary block" data-action="create-room">部屋を作る</button>' +
       '<div class="join-row">' +
-        '<input id="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="' + esc(S.joinCode) + '" data-bind="joinCode" data-enter="join-room" placeholder="部屋コード（5文字）" />' +
+        '<input id="code-input" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="部屋コード（5文字）"' +
+          ' aria-describedby="' + (S.codeError ? 'code-error ' : '') + 'code-hint"' + (S.codeError ? ' aria-invalid="true"' : '') +
+          ' value="' + esc(S.joinCode) + '" data-bind="joinCode" data-enter="join-room" placeholder="部屋コード（5文字）" />' +
         '<button type="button" class="btn" data-action="join-room">部屋に入る</button>' +
       '</div>' +
+      (S.codeError ? '<p id="code-error" class="field-error">' + esc(S.codeError) + '</p>' : '') +
+      '<p id="code-hint" class="muted mt-6">コードは英大文字と数字の5文字です。読み間違えやすい 0（ゼロ）・O・1（イチ）・I・L は使いません。</p>' +
     '</div>' +
     footerHtml()
   );

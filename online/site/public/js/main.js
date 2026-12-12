@@ -21,7 +21,8 @@ import { showToast } from "./util.js";
 import { initSfx } from "./sfx.js";
 import { FX } from "./fx.js";
 import { render, initRender } from "./render.js";
-import { connectRoom, initSession } from "./session.js";
+import { codeProblem, connectRoom, initSession } from "./session.js";
+import { isRoomCode, normalizeCode } from "./config.js";
 import { initEvents } from "./events.js";
 import { initModal } from "./modal.js";
 
@@ -35,15 +36,17 @@ initSession();
 // 起動：招待 URL（?r=<部屋コード>）で開いたら、一度入った部屋へは自動で戻る
 (function start() {
   const params = new URLSearchParams(location.search);
-  const code = (params.get("r") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (code.length === 5) {
+  const raw = params.get("r");
+  const code = normalizeCode(raw);
+  if (raw !== null && code) {
     S.joinCode = code;
-    if (getToken(code) && S.name) { connectRoom(code); return; }
+    if (isRoomCode(code) && getToken(code) && S.name) { connectRoom(code); return; }
+    S.codeError = codeProblem(code);
   }
   render();
-  if (code.length === 5) {
-    const el = document.getElementById(S.name ? "code-input" : "name-input");
+  if (raw !== null && code) {
+    const el = document.getElementById(S.codeError ? "code-input" : S.name ? "code-input" : "name-input");
     if (el) el.focus();
-    showToast(S.name ? "「部屋に入る」を押してください" : "名前を入れて「部屋に入る」を押してください");
+    showToast(S.codeError || (S.name ? "「部屋に入る」を押してください" : "名前を入れて「部屋に入る」を押してください"));
   }
 })();

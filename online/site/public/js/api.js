@@ -29,3 +29,15 @@ export async function postRoom() {
     return { error: "部屋を作れませんでした", status: 0 };
   }
 }
+
+// 部屋があるか。"yes" / "no"（404・400）/ "unknown"（つながらない・混雑など）。
+export async function roomExists(code) {
+  try {
+    const res = await fetch("/api/rooms/" + encodeURIComponent(code), { cache: "no-store" });
+    if (res.ok) return "yes";
+    if (res.status === 404 || res.status === 400) return "no";
+    return "unknown";
+  } catch (e) {
+    return "unknown";
+  }
+}

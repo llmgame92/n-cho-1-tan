@@ -23,7 +23,9 @@ export const S = {
   deckInput: "",            // 共有デッキの入力欄
   lastStatus: null,
   lastRound: 0,
-  connState: "ok",          // ok | reconnecting
+  codeError: "",            // 部屋コードの入力の誤り（タイトルの入力欄の下に出す）
+  connState: "ok",          // ok | connecting | reconnecting | replaced（別のタブで開いた）| failed（4009）
+  reconn: { tries: 0, nextAt: 0, reason: null },   // つなぎ直しの回数・次に試す時刻・帯の文言（null | offline | limited | server）
   composing: false,         // 日本語の変換中は描き直さない
   renderPending: false
 };
