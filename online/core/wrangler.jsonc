@@ -1,10 +1,14 @@
 // 本番：Durable Objects を持つ Worker。公開 URL は持たず、Pages（site/）からサービス経由でだけ呼ばれる。
+// vars.MAINTENANCE："1" で停止モード（緊急停止。docs/OPERATIONS.md の 1-1・src/maintenance.js）。ふだんは "0"。
+// ratelimits：IP ごとの回数の制限（src/ratelimit.js）。namespace_id はこのアカウントの中で重ならない番号なら何でもよい。
+//   Cloudflare の拠点ごとの、おおよその数え方。period は 10 か 60（秒）だけ。
 {
   "name": "n1tan-online-core",
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
   "preview_urls": false,
+  "vars": { "MAINTENANCE": "0" },
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "GameRoom" },
@@ -15,6 +19,12 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Matchmaker"] },
     { "tag": "v2", "new_sqlite_classes": ["Board"] }
+  ],
+  "ratelimits": [
+    { "name": "RL_CREATE", "namespace_id": "1601", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_MATCH", "namespace_id": "1604", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_JOIN", "namespace_id": "1602", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_ADMIN", "namespace_id": "1603", "simple": { "limit": 10, "period": 60 } }
   ],
   "observability": { "enabled": true }
 }
