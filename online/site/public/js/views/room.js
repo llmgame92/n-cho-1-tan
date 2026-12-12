@@ -97,6 +97,8 @@ function viewLobby(v) {
 function viewCustom(v) {
   const p = me();
   const done = p && p.customDone;
+  // 自分が出した自作カードは you.custom にだけ入っている（参加者一覧には載らない。提出前のほかの人のカードは見えない設計）
+  const mine = v.you && Array.isArray(v.you.custom) ? v.you.custom : [];
   const waiting = v.players.filter(q => !q.isAI && !q.customDone && q.connected).map(q => q.name);
   return (
     '<div class="hero hero-custom">' +
@@ -108,8 +110,8 @@ function viewCustom(v) {
     (done
       ? '<div class="panel center">' +
           '<div class="done-title">✅ 提出しました</div>' +
-          (p.custom && p.custom.length
-            ? '<div class="chip-list center">' + p.custom.map(c => '<span class="chip">' + (c.kind === "flaw" ? "短所：" : "長所：") + esc(c.t) + '</span>').join("") + '</div>'
+          (mine.length
+            ? '<div class="chip-list center">' + mine.map(c => '<span class="chip">' + (c.kind === "flaw" ? "短所：" : "長所：") + esc(c.t) + '</span>').join("") + '</div>'
             : '<div class="muted">自作カードなしで参加します</div>') +
           (waiting.length ? '<p class="muted mt-10">待っている人：' + waiting.map(esc).join("、") + '</p>' : '') +
         '</div>'
