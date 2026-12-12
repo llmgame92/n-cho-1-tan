@@ -1191,3 +1191,6 @@ dialog.modal .toast { position: absolute; }
   }
   .fx-flash.gold, .fx-flash.crimson { animation: none; opacity: 0; }
 }
+
+/* 404.html：見出しを語の途中で折り返さない */
+.nowrap { display: inline-block; }

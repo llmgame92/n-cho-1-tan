@@ -69,7 +69,7 @@ SECURITY.md                     セキュリティに関わる事実のまとめ
 scripts/verify-deploy.sh        公開中のサイトの画面のファイルが、このリポジトリと同じかを SHA-256 で確かめる
 scripts/sync-shared.mjs         shared/ を2か所（下の js/shared/ と online/core/src/shared/）へ写す。--check で写しが同じか確かめる
 scripts/sync-shared.json        写す先の一覧
-scripts/serve-static.mjs        手元の確認用の静的サーバー（127.0.0.1 だけ。_headers の CSP などを本番と同じに付ける）
+scripts/serve-static.mjs        手元の確認用の静的サーバー（127.0.0.1 だけ。_headers の CSP などを付け、無いパスには 404.html を返す。本番と同じ）
 shared/                         両方の版で使うものの正本（ここだけを直し、sync-shared.mjs で写す）
   cards.js                      カードのデータ（ポジション・短所・長所・矛盾の組・CPU 用の語）
   deckcode.js                   デッキ編集の形の正規化と、共有デッキのコード（#deck=）の作成・読み込み
@@ -79,6 +79,7 @@ shared/                         両方の版で使うものの正本（ここだ
 local/package.json              local/public/js を Node のテスト（online/test）から import するためだけのもの（"type": "module"）
 local/public/                   1台で遊ぶ版（このフォルダをそのまま静的配信する）
   index.html                    画面の骨組み・ダイアログ（ルール説明・デッキ編集・確認・コピー）。インラインのスクリプト・style 属性・onclick は無い
+  404.html                      存在しないパスで返すページ（トップへのリンクだけ。スクリプトなし・CSS は /style.css）
   style.css                     見た目
   _headers                      Cloudflare Pages の応答ヘッダ（CSP・nosniff・Referrer-Policy・Permissions-Policy・検索に出さない）
   js/                           ES modules（main.js が入口）

@@ -16,6 +16,7 @@
 
 - ページ（HTML・CSS・JS）を読み込んだ後は、サーバーと通信しません。`fetch`・`XMLHttpRequest`・`WebSocket`・`sendBeacon` は使っていません（`js/` 全体）。CSP の `connect-src 'none'` でも止めています。
 - 外部のスクリプト・スタイル・フォントは読み込みません。読み込むのは同じ場所の `style.css` と `js/` の ES modules だけです（`index.html`・`_headers`）。
+- 存在しないパスには `404.html`（トップへのリンクだけ。スクリプトは無く、`/style.css` だけを読む）を 404 で返します。これが無いと Cloudflare Pages は `index.html` を 200 で返し、`/foo/bar` のようなパスで相対パスの JS・CSS が読めない画面になります。
 - 外部へのリンクはありますが、押したときにだけ開きます：どんじゃす #16 の動画、オンライン版、オンライン版の免責事項・お問い合わせ、X（旧 Twitter）の投稿画面と検索（`js/views/title.js`・`js/views/multi.js`・`js/solo.js`・`index.html`）。X の投稿画面には、結果の文（ポジション・短所・出した長所・コメント）を URL に入れて渡します（`js/rules.js` の `soloShareText()`・`multiShareText()`、`js/solo.js` の `openSoloXPost()`）。新しいタブは `noopener` で開き、`Referrer-Policy: no-referrer` なのでリンク先へこのページの URL は送りません。
 
 ### 保存するデータ

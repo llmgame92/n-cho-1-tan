@@ -46,12 +46,19 @@ const server = http.createServer((req, res) => {
   let file = path.join(root, pathname);
   if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
-  if (!fs.existsSync(file) || path.basename(file) === "_headers") { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); res.end("404"); return; }
+  let status = 200;
+  if (!fs.existsSync(file) || path.basename(file) === "_headers") {
+    // Cloudflare Pages と同じく、404.html があればそれを 404 で返す（無ければ文字だけ）
+    const notFound = path.join(root, "404.html");
+    if (!fs.existsSync(notFound)) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); res.end("404"); return; }
+    file = notFound;
+    status = 404;
+  }
   const headers = { "Content-Type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-store" };
   for (const rule of readHeaderRules()) {   // 毎回読み直す（_headers を直したらすぐ効く）
     if (rule.re.test(pathname)) for (const [k, v] of rule.headers) headers[k] = headers[k] && k.toLowerCase() !== "content-type" ? headers[k] + ", " + v : v;
   }
-  res.writeHead(200, headers);
+  res.writeHead(status, headers);
   if (req.method === "HEAD") { res.end(); return; }
   fs.createReadStream(file).pipe(res);
 });
