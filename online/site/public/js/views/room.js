@@ -3,7 +3,7 @@
 import { OFFLINE_URL } from "../config.js";
 import { S, countFlaws, flawRoom, inviteUrl, isHost, me } from "../state.js";
 import { esc } from "../util.js";
-import { busyAttr, playerBadges, segBtn, timerHtml } from "./parts.js";
+import { busyAttr, lockHtml, playerBadges, segBtn, timerHtml } from "./parts.js";
 import { viewFinal, viewSelect, viewTally, viewVote } from "./game.js";
 
 // クリップボードも共有も使えない（安全でない接続＝LAN の http など）か
@@ -15,13 +15,15 @@ export function viewRoom() {
     return '<div class="hero"><div class="hero-emblem">◆ CONNECTING ◆</div><h1 class="hero-title hero-title--m" tabindex="-1">部屋に接続しています…</h1>' +
       '<button type="button" class="btn" data-action="back-to-title">タイトルへ</button></div>';
   }
+  // 対戦中の画面は、いちばん下に部屋の鍵（ホストは切り替え・ほかの人は鍵の状態）を出す
+  const lock = () => { const h = lockHtml(v); return h ? '<div class="panel lock-panel">' + h + '</div>' : ''; };
   switch (v.status) {
     case "lobby": return viewLobby(v);
-    case "custom": return viewCustom(v);
-    case "select": return viewSelect(v);
-    case "vote": return viewVote(v);
-    case "tally": return viewTally(v);
-    case "final": return viewFinal(v);
+    case "custom": return viewCustom(v) + lock();
+    case "select": return viewSelect(v) + lock();
+    case "vote": return viewVote(v) + lock();
+    case "tally": return viewTally(v) + lock();
+    case "final": return viewFinal(v) + lock();
   }
   return "";
 }
@@ -63,6 +65,7 @@ function viewLobby(v) {
         )).join("") +
       '</div>' +
       (host && v.players.length < 4 ? '<button type="button" class="btn subtle block mt-10" data-action="add-cpu"' + busyAttr("addCpu") + '>＋ CPU を入れる</button>' : '') +
+      lockHtml(v) +
     '</div>' +
 
     '<div class="panel">' +

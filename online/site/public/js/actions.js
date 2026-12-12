@@ -52,6 +52,7 @@ export function loadDeck() {
 export function resetDeck() { SFX.deselect(); sendOnce("deck", { type: "deck", code: "" }); }
 export function addCpu() { SFX.select(); sendOnce("addCpu", { type: "addCpu" }); }
 export function kick(pid) { if (!validPid(pid)) return; SFX.deselect(); sendOnce("kick:" + pid, { type: "kick", pid }); }
+export function toggleLock() { if (!S.view) return; SFX.select(); sendOnce("lock", { type: "lock", on: !S.view.locked }); }
 export function startGame() { SFX.submit(); sendOnce("start", { type: "start" }); }
 
 export function copyInvite() {

@@ -37,6 +37,7 @@ const CLICK = {
   "load-deck": () => A.loadDeck(),
   "reset-deck": () => A.resetDeck(),
   "start-game": () => A.startGame(),
+  "toggle-lock": () => A.toggleLock(),
   "set-custom-kind": el => A.setCustomKind(intIndex(el), el.dataset.kind),
   "submit-custom": () => A.submitCustom(false),
   "skip-custom": () => A.submitCustom(true),

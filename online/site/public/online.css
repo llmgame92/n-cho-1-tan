@@ -185,3 +185,11 @@ input { min-height: 44px; }
 .btn[aria-busy="true"], .seg-btn[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 .btn[aria-busy="true"]:active { transform: none; }
 .flaw-left { margin: 0 0 10px; font-size: 0.8125rem; font-weight: 700; }
+
+/* ---- 部屋の鍵（ロビーの参加者の下・対戦中の画面のいちばん下） ---- */
+.lock-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.lock-panel .lock-row, .lock-panel .lock-note--guest { margin-top: 0; }
+.lock-btn { min-height: 44px; }
+.lock-btn.active { background: linear-gradient(180deg, #e5c158 0%, #b89130 100%); color: #1a1405; border-color: var(--gold-light); }
+.lock-note { font-size: 0.85rem; }
+.lock-note--guest { margin: 10px 0 0; color: var(--gold-light); }
