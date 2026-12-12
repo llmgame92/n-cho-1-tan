@@ -104,7 +104,9 @@ export function viewDown() {
       '<h1 class="hero-title hero-title--xs" tabindex="-1">オンライン対戦が<br>いま使えません</h1>' +
       (limited
         ? '<p class="hero-sub">今日遊べる回数の上限（無料のサーバー枠）に達しました。<br>上限は毎日 <strong>午前9時（日本時間）</strong>に戻ります（' + resetHint() + '）。</p>'
-        : '<p class="hero-sub">サーバーにつながりません。無料のサーバー枠の上限か、一時的な障害の可能性があります。<br>少し時間をおいてお試しください。</p>') +
+        : S.down && S.down.internal
+          ? '<p class="hero-sub">サーバーで問題が起きています（不具合の可能性があります）。<br>少し時間をおいてお試しください。続くときは<a href="' + TERMS_URL + '#contact">お問い合わせ</a>ください。</p>'
+          : '<p class="hero-sub">サーバーにつながりません。一時的な障害か、無料のサーバー枠の上限の可能性があります。<br>少し時間をおいてお試しください。</p>') +
       '<button type="button" class="btn subtle" data-action="retry-online">🔄 もう一度つないでみる</button>' +
     '</div>' +
     '<div class="panel">' +

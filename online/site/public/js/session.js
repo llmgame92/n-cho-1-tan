@@ -55,12 +55,19 @@ function requireName() {
 async function goDownIfUnavailable() {
   const r = await checkOnline();
   if (r.ok) return false;
-  if (r.maintenance) showPaused(null); else showDown(r.limited, null);
+  if (r.rate) {   // IP ごとの回数制限（429 rate）：つながらない画面にはせず、少し待つよう伝える
+    if (S.screen === "queue") backToTitle();
+    SFX.buzzer();
+    showToast(RATE_TEXT);
+    return true;
+  }
+  if (r.maintenance) showPaused(null); else showDown(r.limited, null, r.internal);
   return true;
 }
 
 // つながらない画面のあいだは、DOWN_RETRY_MS ごと（と回線が戻ったとき）に稼働を確かめ、戻ったら元へ戻る。
 // 停止モードのあいだは確かめない（「もう一度確かめる」だけ）
+const RATE_TEXT = "接続の回数が多すぎます。1分ほど待ってからお試しください";
 const DOWN_RETRY_MS = 20000;
 let downTimer = null;
 function armDownRetry() {
@@ -71,7 +78,7 @@ function armDownRetry() {
     if (S.screen !== "down" || S.down.maintenance) return;
     if (r.ok) { resumeFromDown("サーバーにつながるようになりました"); return; }
     if (r.maintenance) { showPaused(S.down.code); return; }
-    if (S.down.limited !== r.limited) { S.down = { ...S.down, limited: r.limited }; render(); }
+    if (S.down.limited !== !!r.limited || S.down.internal !== !!r.internal) { S.down = { ...S.down, limited: !!r.limited, internal: !!r.internal }; render(); }
     armDownRetry();
   }, DOWN_RETRY_MS);
 }
@@ -92,8 +99,8 @@ function enterDown(down) {
   render();
   scrollTop();
 }
-function showDown(limited, code) {
-  enterDown({ limited: !!limited, maintenance: false, code: code || null });
+function showDown(limited, code, internal) {
+  enterDown({ limited: !!limited, internal: !!internal, maintenance: false, code: code || null });
   armDownRetry();
 }
 function showPaused(code) {
@@ -115,7 +122,7 @@ export async function retryOnline() {
   const r = await checkOnline();
   if (S.screen !== "down") return;
   if (r.ok) { resumeFromDown(S.down.maintenance ? "再開しました" : "つながりました！"); return; }
-  S.down = { ...S.down, limited: !!r.limited, maintenance: !!r.maintenance };
+  S.down = { ...S.down, limited: !!r.limited, internal: !!r.internal, maintenance: !!r.maintenance };
   render();
   if (r.maintenance) { showToast("まだ一時停止しています"); return; }
   showToast("まだつながりません");
@@ -184,9 +191,9 @@ export async function createRoom() {
     if (isRoomCode(code)) { connectRoom(code); return; }
   }
   if (r.maintenance) { showPaused(null); return; }
-  if (r.status !== 400 && await goDownIfUnavailable()) return;
+  if (!r.rate && r.status !== 400 && await goDownIfUnavailable()) return;
   SFX.buzzer();
-  showToast(r.status === 429 ? "部屋を作る回数が多すぎます。少し待ってからお試しください" : r.error);
+  showToast(r.rate || r.status === 429 ? "部屋を作る回数が多すぎます。1分ほど待ってからお試しください" : r.error);
 }
 
 // 部屋コードの入力を確かめる。問題が無ければ ""、あれば画面に出す文。
@@ -274,8 +281,10 @@ function onRoomClose(code, ev, heard) {
       showPaused(code);
       return;
     case 4000:   // 入れない（理由は直前の error で出している）
-    case 4003:   // ホストに外された
       leaveToTitle(heard ? null : "部屋に入れませんでした");
+      return;
+    case 4003:   // ホストに外された（外された人が同じ合言葉で入り直そうとしたときも）
+      leaveToTitle(heard ? null : "ホストに外されたため、この部屋には入れません");
       return;
     case 4002:   // 部屋から抜けた
       leaveToTitle("部屋から抜けました");
@@ -311,7 +320,7 @@ async function checkRoomThenRetry(code) {
   if (stopped || S.code !== code) return;
   if (r === "no") { roomGone(code); return; }
   if (r === "maintenance") { showPaused(code); return; }
-  scheduleReconnect(0);
+  scheduleReconnect(r === "rate" ? RATE_RETRY_MS : 0);
 }
 
 function roomGone(code) {
@@ -328,7 +337,7 @@ function scheduleReconnect(minDelay) {
   S.connState = "reconnecting";
   S.reconn.nextAt = Date.now() + delay;
   if (navigator.onLine === false) S.reconn.reason = "offline";
-  else if (tries === 1 || tries % 4 === 3) updateReason();
+  else if (tries <= 1 || tries % 4 === 3) updateReason();   // 停止モード（WebSocket では 503 の中身が見えない）もここで分かる
   render();
   retryTimer = setTimeout(() => { if (!stopped && S.code) connectRoom(S.code); }, delay);
 }
@@ -338,7 +347,7 @@ async function updateReason() {
   const r = await checkOnline();
   if (S.connState !== "reconnecting") return;
   if (r.maintenance) { showPaused(S.code); return; }   // 停止モード：つなぎ直しをやめる
-  S.reconn.reason = navigator.onLine === false ? "offline" : r.ok ? null : r.limited ? "limited" : "server";
+  S.reconn.reason = navigator.onLine === false ? "offline" : r.ok ? null : r.rate ? "rate" : r.limited ? "limited" : "server";
   render();
 }
 

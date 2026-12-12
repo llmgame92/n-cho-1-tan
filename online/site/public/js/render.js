@@ -30,6 +30,7 @@ function renderTopbar() {
 const CONN_TEXT = {
   offline: "オフラインです。回線が戻ると自動でつなぎ直します",
   limited: "サーバーの今日の上限に達しています（毎日 午前9時に戻ります）。つなぎ直しを続けます",
+  rate: "接続の回数が多すぎます。少し待ってからつなぎ直します",
   server: "サーバーにつながりません。自動でつなぎ直しています"
 };
 function renderConnStrip() {
