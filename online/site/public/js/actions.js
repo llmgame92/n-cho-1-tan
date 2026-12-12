@@ -1,7 +1,7 @@
 // N長1短 online の画面: 部屋の中での操作。ボタンから呼ばれ、サーバーへ1つのメッセージを送るか、入力中の状態を変える。
 // 呼び出し元は events.js（data-action の委譲）。値はここで決まった形に直してから送る。
 
-import { S, inviteUrl, me } from "./state.js";
+import { S, flawRoom, inviteUrl, me } from "./state.js";
 import { copyText, showToast } from "./util.js";
 import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
@@ -66,6 +66,8 @@ export function copyCode() { copyText(S.code || "", "部屋コードをコピー
 
 export function setCustomKind(i, kind) {
   if (!S.custom[i] || (kind !== "strength" && kind !== "flaw")) return;
+  // 短所の枠が残っていないときは短所にしない（全員で customFlawLimit 枚まで。views/room.js）
+  if (kind === "flaw" && S.custom[i].kind !== "flaw" && S.view && flawRoom(S.view) <= 0) { SFX.buzzer(); showToast("短所はもう入れられません（全員で" + (Number(S.view.customFlawLimit) || 0) + "枚まで）"); return; }
   S.custom[i].kind = kind;
   SFX.select();
   keepDraft();

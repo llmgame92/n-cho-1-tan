@@ -11,6 +11,7 @@ import * as session from "./session.js";
 import { closeBanner } from "./banner.js";
 import { openRuleModal, closeRuleModal, answerConfirm } from "./modal.js";
 import { keepDraft } from "./draft.js";
+import { render } from "./render.js";
 
 const intIndex = el => { const n = Number(el.dataset.index); return Number.isInteger(n) && n >= 0 && n < 100 ? n : -1; };
 
@@ -51,7 +52,8 @@ const BIND = {
   joinCode: el => { S.joinCode = el.value; S.codeError = ""; },
   deck: el => { S.deckInput = el.value; },
   joker: el => { S.jokerText = el.value; keepDraft(); },
-  custom: el => { const i = intIndex(el); if (S.custom[i]) { S.custom[i].text = el.value; keepDraft(); } }
+  // 短所の残り枚数（#flaw-left）と短所のボタンが入力に合わせて変わるので描き直す（フォーカス・選択範囲・変換中は render() が守る）
+  custom: el => { const i = intIndex(el); if (S.custom[i]) { S.custom[i].text = el.value; keepDraft(); render(); } }
 };
 
 export function initEvents() {

@@ -21,7 +21,7 @@ import { FX, reducedMotion } from "./fx.js";
 import * as net from "./net.js";
 import { checkOnline, postRoom, roomExists } from "./api.js";
 import { render } from "./render.js";
-import { dropDraft, restoreDraft } from "./draft.js";
+import { dropDraft, flushDraftNow, restoreDraft } from "./draft.js";
 import { openConfirm } from "./modal.js";
 
 const RETRY_BASE_MS = 500;
@@ -390,7 +390,7 @@ export function backToTitle() {
 
 // 対戦の途中（自作カード〜開票）か。退出・戻る・閉じる の前に確かめる
 function inGame() { return S.screen === "room" && !!S.view && ["custom", "select", "vote", "tally"].includes(S.view.status); }
-const LEAVE_MSG = "対戦の途中です。退出しますか？\n抜けているあいだ、あなたの番は CPU が代わりに出します。同じ端末で招待 URL を開くと、この対戦に戻れます。";
+const LEAVE_MSG = "対戦の途中です。退出しますか？\n抜けたままだと、あなたの番は書きかけ（下書き）があればそれを、無ければ CPU が代わりに出します。同じ端末で招待 URL を開くと、この対戦に戻れます。";
 
 export function leaveRoom() {
   if (inGame()) { openConfirm(LEAVE_MSG, "退出する", doLeave); return; }
@@ -421,8 +421,9 @@ function onState(v) {
     if (v.status === "select") { S.sel = []; S.jokerText = ""; }
     if (v.status === "custom") S.custom = blankCustom();
     if (v.status === "lobby" || v.status === "custom") { S.flipShown = 0; S.barsShown = ""; }
-    // 読み込み直した直後なら、書きかけ（自作カード・選んでいたカード）を戻す
-    if (!restoreDraft(v)) dropDraft();
+    // 前の段階の下書きは送らない。サーバーに下書きがあれば（読み込み直した直後など）入力欄と選択へ戻す
+    dropDraft();
+    restoreDraft(v);
     if (inGame()) guardBack(); else releaseBack();
     playPhaseFx(v, prev);
     scrollTop();
@@ -496,7 +497,8 @@ export function initSession() {
   window.addEventListener("popstate", onPopState);
   // 対戦の途中にタブを閉じる・読み込み直すときは、ブラウザの確認を出す
   window.addEventListener("beforeunload", ev => { if (inGame() && S.connState === "ok") { ev.preventDefault(); ev.returnValue = ""; } });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(true); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(true); else flushDraftNow(); });
+  window.addEventListener("pagehide", flushDraftNow);
   window.addEventListener("online", () => {
     if (S.screen === "down") { if (!S.down.maintenance) { clearTimeout(downTimer); downTimer = null; retryOnline(); } return; }
     wake(false);

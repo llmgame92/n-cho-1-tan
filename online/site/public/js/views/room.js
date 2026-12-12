@@ -1,7 +1,7 @@
 // N長1短 online の画面: 部屋の画面（ロビー・自作カード）と、状態ごとの振り分け。
 
 import { OFFLINE_URL } from "../config.js";
-import { S, inviteUrl, isHost, me } from "../state.js";
+import { S, countFlaws, flawRoom, inviteUrl, isHost, me } from "../state.js";
 import { esc } from "../util.js";
 import { busyAttr, playerBadges, segBtn, timerHtml } from "./parts.js";
 import { viewFinal, viewSelect, viewTally, viewVote } from "./game.js";
@@ -101,7 +101,7 @@ function viewLobby(v) {
         (v.deck.shortage ? '<p class="deck-warn">' + esc(v.deck.shortage) + '</p>' : '') +
       '</div>' +
       (host
-        ? '<button type="button" class="btn primary block" data-action="start-game"' + busyAttr("start") + '>対戦をはじめる（3回戦）</button>' +
+        ? '<button type="button" class="btn primary block" data-action="start-game"' + busyAttr("start") + '>対戦をはじめる（' + (Number(v.maxRounds) || 3) + '回戦）</button>' +
           (v.players.length < 2 ? '<p class="muted mt-8">2人以上で始められます。CPU を入れても始められます。</p>' : '')
         : '<p class="muted m-0 center">ホストが始めるのを待っています…</p>') +
     '</div>'
@@ -114,11 +114,14 @@ function viewCustom(v) {
   // 自分が出した自作カードは you.custom にだけ入っている（参加者一覧には載らない。提出前のほかの人のカードは見えない設計）
   const mine = v.you && Array.isArray(v.you.custom) ? v.you.custom : [];
   const waiting = v.players.filter(q => !q.isAI && !q.customDone && q.connected).map(q => q.name);
+  // 自作の短所は全員で customFlawLimit 枚まで（お題に出る短所の数）。あといくつ入れられるか（入力中の分を引く）
+  const limit = Number(v.customFlawLimit) || 0;
+  const left = flawRoom(v);
   return (
     '<div class="hero hero-custom">' +
       '<div class="hero-emblem">◆ CUSTOM CARDS ◆</div>' +
       '<h1 class="hero-title hero-title--m" tabindex="-1">自作カードを入れよう</h1>' +
-      '<p class="hero-sub">3枚まで。<strong>長所</strong>は誰かの手札に、<strong>短所</strong>はこの対戦のお題に必ず出ます。</p>' +
+      '<p class="hero-sub">3枚まで。<strong>長所</strong>は誰かの手札に入ります。<strong>短所</strong>は全員で合わせて' + limit + '枚まで（この対戦のお題の数）入れられ、入れた短所は必ずどこかの回のお題に出ます。</p>' +
       timerHtml(v.deadline, "締め切りまで") +
     '</div>' +
     (done
@@ -130,11 +133,14 @@ function viewCustom(v) {
           (waiting.length ? '<p class="muted mt-10">待っている人：' + waiting.map(esc).join("、") + '</p>' : '') +
         '</div>'
       : '<div class="panel">' +
+          '<p class="flaw-left' + (left < 0 ? ' field-error' : '') + '" id="flaw-left" aria-live="polite">' +
+            (left < 0 ? '短所が多すぎます。ほかの人が先に入れたので、あと' + (left + countFlaws()) + '枚までです。どれかを長所に変えてください'
+              : '短所はあと <strong>' + left + '枚</strong> 入れられます') + '</p>' +
           S.custom.map((c, i) => (
             '<div class="custom-row">' +
               '<div class="seg-grid custom-kind" role="group" aria-label="' + (i + 1) + '枚目の種類">' +
                 '<button type="button" class="seg-btn ' + (c.kind === "strength" ? "active" : "") + '" aria-pressed="' + (c.kind === "strength") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="strength">長所</button>' +
-                '<button type="button" class="seg-btn ' + (c.kind === "flaw" ? "active" : "") + '" aria-pressed="' + (c.kind === "flaw") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="flaw">短所</button>' +
+                '<button type="button" class="seg-btn ' + (c.kind === "flaw" ? "active" : "") + '" aria-pressed="' + (c.kind === "flaw") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="flaw"' + (c.kind !== "flaw" && left <= 0 ? ' aria-disabled="true" aria-describedby="flaw-left"' : '') + '>短所</button>' +
               '</div>' +
               '<input id="custom-' + i + '" type="text" maxlength="30" aria-label="' + (i + 1) + '枚目の' + (c.kind === "flaw" ? "短所" : "長所") + '（30文字まで）" value="' + esc(c.text) + '" data-bind="custom" data-index="' + i + '" placeholder="' + (c.kind === "flaw" ? "例：靴下を裏返しで脱ぐ" : "例：毎朝パンを焼いてくれる") + '" />' +
             '</div>'

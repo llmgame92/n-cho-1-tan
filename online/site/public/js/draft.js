@@ -1,35 +1,61 @@
-// N長1短 online の画面: 書きかけ（自作カードの入力・選んでいる手札・JOKER の文）を sessionStorage に残し、
-// 読み込み直したときに戻す。戻すのは部屋コード・段階（状態と回）・締め切りが同じときだけ。
+// N長1短 online の画面: 書きかけ（自作カードの入力・選んでいる手札・JOKER の文）をサーバーへ下書き（draft）として送り、
+// 読み込み直したとき・つなぎ直したときに state の you.draft から戻す。
+// 締め切りまでに出さなかったときは、サーバーが CPU より先にこの下書きを使う（docs/PROTOCOL.md・core の handlers.js）。
+// 送るのは1秒に1回まで（回数制限：1秒10通・1分120通）。最後の変更は必ず送る（後ろにまとめる）。
 
-import { S, blankCustom } from "./state.js";
-import { clearDraft, loadDraft, saveDraft } from "./storage.js";
+import { S, blankCustom, me } from "./state.js";
+import * as net from "./net.js";
 
+const DRAFT_MIN_MS = 1200;
 const CARD_MAX = 30;
-const phaseOf = v => String(v.status) + ":" + Number(v.round);
+let lastSent = 0;
+let timer = null;
 
-export function keepDraft() {
+function draftMessage() {
   const v = S.view;
-  if (!v || !S.code || (v.status !== "custom" && v.status !== "select")) return;
-  saveDraft({ code: S.code, phase: phaseOf(v), deadline: Number(v.deadline) || 0, custom: S.custom, sel: S.sel, joker: S.jokerText });
+  const p = me();
+  if (!v || !p) return null;
+  if (v.status === "custom" && !p.customDone) return { type: "draft", cards: S.custom.map(c => ({ kind: c.kind, text: c.text })) };
+  if (v.status === "select" && !p.submitted) return { type: "draft", indices: S.sel.slice(), jokerText: S.jokerText };
+  return null;
 }
 
-export function dropDraft() { clearDraft(); }
+function flush() {
+  timer = null;
+  const msg = draftMessage();
+  if (msg && net.send(msg)) lastSent = Date.now();
+}
 
-// 段階が変わった直後（読み込み直した直後を含む）に呼ぶ。戻したら true
+// 入力・選択が変わったら呼ぶ
+export function keepDraft() {
+  if (timer) return;   // 送る予定がある：そのときの最新を送る
+  timer = setTimeout(flush, Math.max(0, lastSent + DRAFT_MIN_MS - Date.now()));
+}
+
+// ページを離れる・隠れるとき：待たずに最新を送る（読み込み直しの直前の入力を落とさない。1通だけなので回数制限に触れない）
+export function flushDraftNow() { if (timer) { clearTimeout(timer); flush(); } }
+
+// 段階が変わった・部屋を出た：送る予定を捨てる（前の段階の内容を次の段階へ送らない）
+export function dropDraft() { clearTimeout(timer); timer = null; }
+
+// 段階が変わった直後（読み込み直し・つなぎ直しを含む）に呼ぶ。サーバーの下書きがあれば入力欄と選択へ戻す
 export function restoreDraft(v) {
-  const d = loadDraft();
-  if (!d || d.code !== S.code || d.phase !== phaseOf(v) || d.deadline !== (Number(v.deadline) || 0)) return false;
-  if (v.status === "custom" && Array.isArray(d.custom)) {
-    S.custom = blankCustom().map((c, i) => {
-      const x = d.custom[i];
-      return x && typeof x === "object" ? { kind: x.kind === "flaw" ? "flaw" : "strength", text: Array.from(String(x.text || "")).slice(0, CARD_MAX).join("") } : c;
+  const d = v.you && v.you.draft;
+  if (!d || typeof d !== "object") return false;
+  const clip = s => Array.from(String(s || "")).slice(0, CARD_MAX).join("");
+  if (v.status === "custom" && Array.isArray(d.cards) && d.cards.length) {
+    const base = blankCustom();
+    S.custom = base.map((c, i) => {
+      const x = d.cards[i];
+      return x && typeof x === "object" ? { kind: x.kind === "flaw" ? "flaw" : "strength", text: clip(x.text) } : c;
     });
+    return true;
   }
-  if (v.status === "select" && v.you) {
-    const hand = v.you.hand;
-    const sel = Array.isArray(d.sel) ? d.sel : [];
-    S.sel = sel.filter((i, k) => Number.isInteger(i) && i >= 0 && i < hand.length && !hand[i].contra && sel.indexOf(i) === k);
-    S.jokerText = Array.from(String(d.joker || "")).slice(0, CARD_MAX).join("");
+  if (v.status === "select" && Array.isArray(d.indices)) {
+    const hand = v.you.hand || [];
+    S.sel = d.indices.filter((i, k) => Number.isInteger(i) && i >= 0 && i < hand.length && !hand[i].contra && d.indices.indexOf(i) === k);
+    S.jokerText = clip(d.jokerText);
+    return true;
   }
-  return true;
+  return false;
 }

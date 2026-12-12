@@ -108,7 +108,7 @@ export function presCard(p, v, extra) {
         '<span class="pill ivory">' + sel.length + '枚</span>' +
       '</div>' +
       '<div class="chip-list">' + (sel.length ? sel.map(chipHtml).join("") : '<span class="muted-dark">カードなし</span>') + '</div>' +
-      (p.timedOut ? '<span class="muted-dark timeout-note">⏱ 時間切れ（CPU が代わりに選びました）</span>' : '') +
+      (p.timedOut ? '<span class="muted-dark timeout-note">⏱ 時間切れ（' + (p.usedDraft ? '選びかけの下書きを出しました' : 'CPU が代わりに選びました') + '）</span>' : '') +
       (hasContra ? '<span class="contra-stamp">⚠️ 矛盾発生！</span>' : '') +
       (extra || '') +
     '</div>'

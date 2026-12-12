@@ -37,6 +37,14 @@ export const S = {
 
 export function me() { return S.view ? S.view.players.find(p => p.id === S.view.youId) || null : null; }
 export function isHost() { return !!S.view && S.view.hostId === S.view.youId; }
+// 入力中の短所（文を書いたもの）の数
+export function countFlaws() { return S.custom.filter(c => c.kind === "flaw" && c.text.trim()).length; }
+// 自分があと何枚、短所を入れられるか（サーバーの you.customFlawsLeft から入力中の分を引く。負なら入れすぎ）
+export function flawRoom(v) {
+  const left = v.you && Number.isFinite(v.you.customFlawsLeft) ? v.you.customFlawsLeft : Number(v.customFlawLimit) || 0;
+  return left - countFlaws();
+}
+
 // 招待 URL（このサーバーのトップに ?r=<部屋コード>）
 export function inviteUrl() { return location.origin + location.pathname + "?r=" + S.code; }
 export function serverNow() { return Date.now() + S.offset; }
