@@ -91,7 +91,13 @@ test("⑤ ホストが抜けたら、ほかの人がホストになって「も�
   await playToFinal([a, b]);
   a.close(); // ホストが抜ける
   await b.waitFor(s => !s.players.find(p => p.id === a.pid).connected);
-  b.send({ type: "start" }); // もう一度：ホストが切断中なので、押した人へその場で移る
+  // 切断してすぐの「もう一度」では横取りできない（ホストの切断から hostGraceMs までは移さない）
+  b.send({ type: "start" });
+  await b.waitMsg(m => m.type === "error", 5000, "takeover refused");
+  assert.equal(b.errors.at(-1).message, "開始できるのはホストだけです");
+  assert.equal(b.last().status, "final");
+  await sleep(TIMING.hostGraceMs + 300);
+  b.send({ type: "start" }); // もう一度：hostGraceMs たったので、押した人がホスト（引き継ぎ済みか、その場で移る）
   const s = await b.waitFor(x => x.status === "lobby");
   assert.equal(s.hostId, b.pid);
   assert.equal(s.round, 0);
@@ -103,7 +109,7 @@ test("⑤ ホストが抜けたら、ほかの人がホストになって「も�
   b.close();
 });
 
-test("⑤ ロビーでホストが切断したら hostGraceMs 後に引き継ぐ・新しい人が入ったらその場で引き継ぐ", async () => {
+test("⑤ ロビーでホストが切断したら hostGraceMs 後に引き継ぐ。新しい人が入っても、その場では引き継がない", async () => {
   const { code, cs: [a, b] } = await lobby();
   a.close();
   const t0 = Date.now();
@@ -114,10 +120,35 @@ test("⑤ ロビーでホストが切断したら hostGraceMs 後に引き継ぐ
   const { code: code2, cs: [c, d] } = await lobby(["C", "D"]);
   c.close();
   await d.waitFor(x => !x.players.find(p => p.id === c.pid).connected);
+  const t1 = Date.now();
   const e = await join(code2, { name: "E" });
-  assert.equal(e.last().hostId, d.pid, "新しい人が入った時点でつながっている人へ移る");
+  assert.equal(e.last().hostId, c.pid, "入室ではホストを移さない（入り直しで横取りできない）");
+  await e.waitFor(x => x.hostId === d.pid, TIMING.hostGraceMs + 5000, "host transfer after grace");
+  assert.ok(Date.now() - t1 >= TIMING.hostGraceMs - 1500, "hostGraceMs を待ってから、入った順で最初のつながっている人へ移る");
   closeAll([b, d, e]);
   void code;
+});
+
+test("鍵：ホストが鍵をかけると新しい人は 4005 で閉じ、合言葉で戻る人は入れる。鍵を外せば入れる", async () => {
+  const { code, cs: [a, b] } = await lobby();
+  b.send({ type: "lock", on: true });
+  await b.waitMsg(m => m.type === "error" && m.message === "鍵をかけられるのはホストだけです", 5000, "guest lock refused");
+  a.send({ type: "lock", on: true });
+  await b.waitFor(x => x.locked === true, 5000, "locked");
+  const n = await join(code, { name: "新しい人" });
+  assert.equal(n.pid, null);
+  assert.deepEqual(n.errors[0], { type: "error", fatal: true, message: "この部屋には、いま新しい人は入れません（ホストが鍵をかけています）" });
+  assert.equal((await n.waitClose()).code, 4005);
+  b.close();
+  await a.waitFor(x => !x.players.find(p => p.id === b.pid).connected);
+  const b2 = await join(code, { name: "B", token: b.token });
+  assert.equal(b2.pid, b.pid, "合言葉で戻る人は鍵の間も入れる");
+  assert.equal(b2.last().locked, true);
+  a.send({ type: "lock", on: false });
+  await b2.waitFor(x => x.locked === false, 5000, "unlocked");
+  const n2 = await join(code, { name: "あとの人" });
+  assert.ok(n2.pid, "鍵を外せば入れる");
+  closeAll([a, b2, n2]);
 });
 
 test("⑥ デッキの差し替えと開始を続けて送っても例外にならない", async () => {

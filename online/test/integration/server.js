@@ -1,5 +1,5 @@
 // 結合試験の道具：手元に wrangler dev（core/wrangler.test.jsonc）を立て、本物の WebSocket でつなぐ。
-//   ・ポートは 8791、保存先（--persist-to）は毎回作る一時フォルダ。試験が終わったら必ず止めて消す
+//   ・ポートは 8791（環境変数 IT_PORT で変えられる。ほかの試験と同時に動かすとき）、保存先（--persist-to）は毎回作る一時フォルダ。試験が終わったら必ず止めて消す
 //   ・本番（n-cho-1-tan-online.pages.dev）には何も送らない（BASE は 127.0.0.1 だけ）
 //   ・core/.dev.vars（運営者用の本物の合言葉）は読まない：一時フォルダに設定を写し、試験用の合言葉だけの .dev.vars を置く
 //   ・ストレージへの書き込みの回数は、wrangler dev の観測の口（/cdn-cgi/local/explorer/.../observability）から数える
@@ -14,7 +14,7 @@ const ONLINE = path.resolve(HERE, "../..");
 const CORE = path.join(ONLINE, "core");
 const WRANGLER = path.join(ONLINE, "node_modules/.bin/wrangler");
 
-export const PORT = 8791;
+export const PORT = Number(process.env.IT_PORT) || 8791;
 export const BASE = "http://127.0.0.1:" + PORT;
 export const WSB = "ws://127.0.0.1:" + PORT;
 export const ADMIN_TOKEN = "integration-test-admin-token";
