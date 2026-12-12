@@ -71,7 +71,32 @@ function resetHint() {
   return "あと約" + (min >= 60 ? Math.floor(min / 60) + "時間" : "") + (min % 60) + "分";
 }
 
+// 停止モード（運営者がオンライン版を止めている）。混雑・上限とは別の文面。自動ではつなぎ直さない
+function viewPaused() {
+  const code = S.down && S.down.code;
+  return (
+    '<div class="hero">' +
+      '<div class="hero-emblem">◆ PAUSED ◆</div>' +
+      '<h1 class="hero-title hero-title--xs" tabindex="-1">オンライン版を<br>いま一時停止しています</h1>' +
+      '<p class="hero-sub">運営者がオンライン版を一時的に止めています。<br>しばらくしてから「もう一度確かめる」を押してください。</p>' +
+      (code ? '<p class="hero-sub">再開していれば、部屋 <strong>' + esc(code) + '</strong> に戻ります（部屋が残っていれば）。</p>' : '') +
+      '<button type="button" class="btn subtle" data-action="retry-online">🔄 もう一度確かめる</button>' +
+    '</div>' +
+    '<div class="panel">' +
+      '<div class="setting-label">📱 いますぐ遊ぶなら：1台で遊ぶ版</div>' +
+      '<p class="muted mb-10">サーバーを使わないので、オンライン版を止めているあいだも遊べます。</p>' +
+      '<ul class="down-list">' +
+        '<li><strong>ソロモード</strong>：1人でお題に答えて、結果を画像で SNS にシェア</li>' +
+        '<li><strong>対戦モード</strong>：1台のスマホを回して 2〜4人で対戦（CPU も入れられます）</li>' +
+      '</ul>' +
+      '<a class="btn primary block" href="' + OFFLINE_URL + '">1台で遊ぶ版を開く</a>' +
+    '</div>' +
+    '<div class="center"><button type="button" class="btn subtle" data-action="back-to-title">タイトルへ戻る</button></div>'
+  );
+}
+
 export function viewDown() {
+  if (S.down && S.down.maintenance) return viewPaused();
   const limited = S.down && S.down.limited;
   return (
     '<div class="hero">' +

@@ -9,6 +9,8 @@
 //   ・4000（入れない）・4002（抜けた）・4003（外された）・4004（部屋が無い）はタイトルへ。4001（別のタブ）は
 //     「このタブで続ける」を押すまで待つ。4009（大きすぎる）は自動ではつなぎ直さない
 //   ・一度もつながらないまま切れたら GET /api/rooms/<コード> で確かめ、404・400 なら「部屋が見つかりません」
+//   ・停止モード（/api/* が 503 maintenance・4010 で閉じられた）は「一時停止しています」の画面へ移り、自動ではつなぎ直さない。
+//     「もう一度確かめる」で再開を確かめ、部屋の中だったならその部屋へ戻る
 
 import { S, blankCustom, winnersOf } from "./state.js";
 import { cleanName, getToken, saveName, setToken } from "./storage.js";
@@ -53,46 +55,69 @@ function requireName() {
 async function goDownIfUnavailable() {
   const r = await checkOnline();
   if (r.ok) return false;
-  showDown(r.limited);
+  if (r.maintenance) showPaused(null); else showDown(r.limited, null);
   return true;
 }
 
-// つながらない画面のあいだは、DOWN_RETRY_MS ごと（と回線が戻ったとき）に稼働を確かめ、戻ったらタイトルへ
+// つながらない画面のあいだは、DOWN_RETRY_MS ごと（と回線が戻ったとき）に稼働を確かめ、戻ったら元へ戻る。
+// 停止モードのあいだは確かめない（「もう一度確かめる」だけ）
 const DOWN_RETRY_MS = 20000;
 let downTimer = null;
 function armDownRetry() {
   clearTimeout(downTimer);
   downTimer = setTimeout(async () => {
-    if (S.screen !== "down") return;
+    if (S.screen !== "down" || S.down.maintenance) return;
     const r = await checkOnline();
-    if (S.screen !== "down") return;
-    if (r.ok) { backToTitle(); showToast("サーバーにつながるようになりました"); return; }
-    if (S.down && S.down.limited !== r.limited) { S.down = { limited: r.limited }; render(); }
+    if (S.screen !== "down" || S.down.maintenance) return;
+    if (r.ok) { resumeFromDown("サーバーにつながるようになりました"); return; }
+    if (r.maintenance) { showPaused(S.down.code); return; }
+    if (S.down.limited !== r.limited) { S.down = { ...S.down, limited: r.limited }; render(); }
     armDownRetry();
   }, DOWN_RETRY_MS);
 }
 
-function showDown(limited) {
+// code：部屋の中で止まったときのその部屋（つながるようになったら戻る）。部屋を作る・マッチを始めるときは null
+function enterDown(down) {
   stopAll();
-  armDownRetry();
+  clearTimeout(retryTimer);
+  releaseBack();
   S.screen = "down";
-  S.down = { limited: !!limited };
+  S.down = down;
   S.view = null;
   S.code = null;
+  S.pending = {};
   S.connState = "ok";
   resetReconn();
   SFX.buzzer();
   render();
   scrollTop();
 }
+function showDown(limited, code) {
+  enterDown({ limited: !!limited, maintenance: false, code: code || null });
+  armDownRetry();
+}
+function showPaused(code) {
+  clearTimeout(downTimer);
+  enterDown({ limited: false, maintenance: true, code: code || null });
+  announce("オンライン版はいま一時停止しています");
+}
+
+// 使えるようになった：部屋の中で止まったならその部屋へ（部屋が片付いていれば「見つかりません」でタイトルへ）、そうでなければタイトルへ
+function resumeFromDown(msg) {
+  const code = S.down && S.down.code;
+  showToast(msg);
+  if (code) { S.down = null; S.connState = "connecting"; connectRoom(code); }
+  else backToTitle();
+}
 
 export async function retryOnline() {
   SFX.select();
   const r = await checkOnline();
   if (S.screen !== "down") return;
-  if (r.ok) { showToast("つながりました！"); backToTitle(); return; }
-  S.down = { limited: r.limited };
+  if (r.ok) { resumeFromDown(S.down.maintenance ? "再開しました" : "つながりました！"); return; }
+  S.down = { ...S.down, limited: !!r.limited, maintenance: !!r.maintenance };
   render();
+  if (r.maintenance) { showToast("まだ一時停止しています"); return; }
   showToast("まだつながりません");
   armDownRetry();
 }
@@ -126,11 +151,14 @@ export function startMatch() {
         connectRoom(code);
       } else if (m.type === "error") {
         showToast(String(m.message || "マッチングできませんでした"));
+        if (m.fatal) { holdFatal(() => backToTitle()); return; }   // 直後に閉じられる。4010 なら停止中の画面へ
         backToTitle();
       }
     },
     async onClose(ev) {
       if (stopped || S.screen !== "queue") return;
+      clearTimeout(fatalTimer);
+      if (ev.code === 4010) { showPaused(null); return; }
       if (!ev.opened && await goDownIfUnavailable()) return;
       if (S.screen !== "queue") return;
       showToast("マッチングの接続が切れました。もう一度お試しください");
@@ -155,6 +183,7 @@ export async function createRoom() {
     const code = normalizeCode(r.code);
     if (isRoomCode(code)) { connectRoom(code); return; }
   }
+  if (r.maintenance) { showPaused(null); return; }
   if (r.status !== 400 && await goDownIfUnavailable()) return;
   SFX.buzzer();
   showToast(r.status === 429 ? "部屋を作る回数が多すぎます。少し待ってからお試しください" : r.error);
@@ -222,14 +251,28 @@ function onRoomMessage(code, m) {
     showToast(String(m.message || ""));
     S.pending = {};
     S.deckSent = null;   // デッキを読み込めなかった：貼った URL は入力欄に残す
-    if (m.fatal) { leaveToTitle(null); return; }   // 直後に 4000 / 4003 で閉じられる。理由はいまのトーストで出した
+    // 直後に 4000（入れない）・4003（外された）・4010（停止モード）で閉じられる。理由はいまのトーストで出した。
+    // 閉じた番号で行き先を決める（onRoomClose）。閉じられなければ少し待ってタイトルへ
+    if (m.fatal) { holdFatal(() => { if (S.code === code) leaveToTitle(null); }); return; }
     render();
   }
 }
 
+// 致命的な error の後、閉じられるのを待つ（FATAL_WAIT_MS で閉じられなければ fallback）
+const FATAL_WAIT_MS = 2000;
+let fatalTimer = null;
+function holdFatal(fallback) {
+  clearTimeout(fatalTimer);
+  fatalTimer = setTimeout(fallback, FATAL_WAIT_MS);
+}
+
 function onRoomClose(code, ev, heard) {
   if (stopped || S.code !== code) return;
+  clearTimeout(fatalTimer);
   switch (ev.code) {
+    case 4010:   // 停止モード（運営者がオンライン版を止めた）
+      showPaused(code);
+      return;
     case 4000:   // 入れない（理由は直前の error で出している）
     case 4003:   // ホストに外された
       leaveToTitle(heard ? null : "部屋に入れませんでした");
@@ -267,6 +310,7 @@ async function checkRoomThenRetry(code) {
   const r = await roomExists(code);
   if (stopped || S.code !== code) return;
   if (r === "no") { roomGone(code); return; }
+  if (r === "maintenance") { showPaused(code); return; }
   scheduleReconnect(0);
 }
 
@@ -293,6 +337,7 @@ function scheduleReconnect(minDelay) {
 async function updateReason() {
   const r = await checkOnline();
   if (S.connState !== "reconnecting") return;
+  if (r.maintenance) { showPaused(S.code); return; }   // 停止モード：つなぎ直しをやめる
   S.reconn.reason = navigator.onLine === false ? "offline" : r.ok ? null : r.limited ? "limited" : "server";
   render();
 }
@@ -326,6 +371,7 @@ function leaveToTitle(toast) {
 export function backToTitle() {
   stopAll();
   clearTimeout(downTimer);
+  clearTimeout(fatalTimer);
   dropDraft();
   S.pending = {};
   S.deckSent = null;
@@ -452,7 +498,7 @@ export function initSession() {
   window.addEventListener("beforeunload", ev => { if (inGame() && S.connState === "ok") { ev.preventDefault(); ev.returnValue = ""; } });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(true); });
   window.addEventListener("online", () => {
-    if (S.screen === "down") { clearTimeout(downTimer); downTimer = null; retryOnline(); return; }
+    if (S.screen === "down") { if (!S.down.maintenance) { clearTimeout(downTimer); downTimer = null; retryOnline(); } return; }
     wake(false);
   });
   window.addEventListener("offline", () => {

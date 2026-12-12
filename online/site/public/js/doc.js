@@ -16,7 +16,9 @@ async function post(path, body, resultEl, okText) {
     try { data = await res.json(); } catch (e) { /* 上限のときは JSON でない */ }
     if (res.ok && data.ok) { resultEl.className = "doc-result ok"; resultEl.textContent = okText; return true; }
     resultEl.className = "doc-result ng";
-    resultEl.textContent = (typeof data.error === "string" && data.error) || "送れませんでした。サーバーが混み合っている可能性があります。時間をおいてお試しください。";
+    resultEl.textContent = data.error === "maintenance" ? "オンライン版を一時停止しているため、いまは送れません。時間をおいてお試しください。"
+      : data.error === "capacity" ? "送れませんでした。サーバーが混み合っています。時間をおいてお試しください。"
+      : (typeof data.error === "string" && data.error) || "送れませんでした。サーバーが混み合っている可能性があります。時間をおいてお試しください。";
   } catch (e) {
     resultEl.className = "doc-result ng";
     resultEl.textContent = "送れませんでした。時間をおいてお試しください。";
