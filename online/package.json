@@ -10,7 +10,7 @@
     "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js",
     "e2e": "playwright test",
     "deploy:core": "cd core && wrangler deploy",
-    "deploy:site": "cd site && wrangler pages deploy --branch main",
+    "deploy:site": "sh scripts/pack.sh && cd site && wrangler pages deploy --branch main",
     "pack": "sh scripts/pack.sh"
   },
   "devDependencies": {
