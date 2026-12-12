@@ -1297,7 +1297,7 @@ body.keyboard-open .action-bar { position: static; }
   right: 0;
   bottom: var(--sticky-h, 0px);
   height: 46px;
-  z-index: 2;
+  z-index: 6;   /* 真ん中の段（.container は z-index 5）の上、上下の固定の段の下 */
   pointer-events: none;
   background: linear-gradient(180deg, rgba(10, 32, 23, 0), var(--felt-edge));
 }
@@ -1323,7 +1323,6 @@ body.keyboard-open .action-bar { position: static; }
   padding: 10px 12px calc(16px + env(safe-area-inset-bottom));
   background: var(--felt-edge);
   border-top: 1px solid rgba(212, 175, 55, 0.45);
-  z-index: 3;
 }
 .action-bar .sticky-bar-inner { gap: 8px; align-items: center; }
 .action-bar .btn { flex: 1; min-width: 0; }
