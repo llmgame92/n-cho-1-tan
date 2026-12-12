@@ -10,31 +10,56 @@
 
 ## 1. 1台で遊ぶ版
 
+ファイルの場所は、特に書かない限り `local/public/` からの相対です。カードのデータ・共有デッキのコード・入力の掃除の正本は `shared/` にあり、`js/shared/` はその写しです（`node scripts/sync-shared.mjs --check` で同じことを確かめられます）。
+
 ### 通信
 
-- ページ（HTML・CSS・JS）を読み込んだ後は、サーバーと通信しません。`fetch`・`XMLHttpRequest`・`WebSocket`・`sendBeacon` は使っていません（`local/public/js/*.js` 全体）。
-- 外部のスクリプト・スタイル・フォントは読み込みません。読み込むのは同じ場所の `style.css` と `js/*.js` だけです（`local/public/index.html`）。
-- 外部へのリンクはありますが、押したときにだけ開きます：どんじゃす #16 の動画、オンライン版、オンライン版の免責事項・お問い合わせ、X（旧 Twitter）の投稿画面と検索（`js/render.js`・`js/solo.js`・`js/views-multi.js`・`index.html`）。X の投稿画面には、結果の文（ポジション・短所・出した長所など）を URL に入れて渡します（`js/solo.js` の `buildSoloShareText()`・`openSoloXPost()`、`js/views-multi.js`）。
+- ページ（HTML・CSS・JS）を読み込んだ後は、サーバーと通信しません。`fetch`・`XMLHttpRequest`・`WebSocket`・`sendBeacon` は使っていません（`js/` 全体）。CSP の `connect-src 'none'` でも止めています。
+- 外部のスクリプト・スタイル・フォントは読み込みません。読み込むのは同じ場所の `style.css` と `js/` の ES modules だけです（`index.html`・`_headers`）。
+- 存在しないパスには `404.html`（トップへのリンクだけ。スクリプトは無く、`/style.css` だけを読む）を 404 で返します。これが無いと Cloudflare Pages は `index.html` を 200 で返し、`/foo/bar` のようなパスで相対パスの JS・CSS が読めない画面になります。
+- 外部へのリンクはありますが、押したときにだけ開きます：どんじゃす #16 の動画、オンライン版、オンライン版の免責事項・お問い合わせ、X（旧 Twitter）の投稿画面と検索（`js/views/title.js`・`js/views/multi.js`・`js/solo.js`・`index.html`）。X の投稿画面には、結果の文（ポジション・短所・出した長所・コメント）を URL に入れて渡します（`js/rules.js` の `soloShareText()`・`multiShareText()`、`js/solo.js` の `openSoloXPost()`）。新しいタブは `noopener` で開き、`Referrer-Policy: no-referrer` なのでリンク先へこのページの URL は送りません。
 
 ### 保存するデータ
 
-- ブラウザの localStorage に `n1tan.deck.v1` を1つだけ保存します。中身はデッキ編集の内容（追加したカードと外した初期カード）の JSON です。読むときは文字列だけを取り出し、1枚40文字で切ります（`js/deck.js` の `loadDeckEdit()`・`saveDeckEdit()`）。
+- localStorage を読み書きするのは `js/storage.js` だけで、キーは次の2つです。
+  - `n1tan.deck.v1`：デッキ編集の内容（追加したカードの文と、外した初期カードの文）の JSON
+  - `n1tan.sound.v1`：音の ON/OFF（`"on"` か `"off"`）
+- 読むときは、JSON として読めないものは「読み込めなかった」として初期のデッキで遊び（保存し直すまで中身は消しません）、読めたものも `shared/deckcode.js` の `normalizeDeckEdit()` で決まりどおりの形に直します（文字列と数だけを取り出し、`cleanText()` で掃除して1枚40文字まで・追加は200枚まで・重複を除く・初期カードと同じ文は「外さない」扱い）。
 - Cookie・sessionStorage・IndexedDB は使っていません。
 
 ### デッキの共有
 
 - 共有 URL は `https://n-cho-1-tan.pages.dev/#deck=<コード>` の形で、デッキの中身は URL の `#` の後ろに入ります。`#` の後ろはブラウザからサーバーへ送られません（`js/deck.js` の `shareDeck()`）。
-- コードは JSON を deflate-raw で圧縮して base64url にしたものです。読むときは、長さ16000文字まで・展開後64KB まで・追加カードは200枚まで・1枚40文字までに制限します（`js/deck.js` の `decodeDeckCode()`）。
-- 共有 URL を開くと、読み込むかどうかを確認ダイアログで聞き、了承したときだけ置き換えます（`js/deck.js` の `loadSharedDeckFromHash()`）。
+- コードは `{v:1, f:{a:[追加した短所], r:[外した短所の番号]}, s:{…長所…}}` の JSON を deflate-raw で圧縮して base64url にしたもの（先頭 `z`。圧縮できない環境では無圧縮の `j`）です（`shared/deckcode.js`）。
+- 読むときは、コードは16000文字まで・展開後64KB まで（展開しながら数え、超えたら止める）・追加カードは200枚まで・1枚は掃除の前に長さを切ってから `cleanText()` を通して40文字まで、外す番号は整数で範囲内のものだけ、版 `v` が1でなければ読みません（`shared/deckcode.js` の `decodeDeckEdit()`、上限は `shared/limits.js`）。
+- 共有 URL を開くと、URL から `#deck=…` を消したうえで、読み込むかどうかを確認ダイアログで聞き、了承したときだけ置き換えます。ダイアログには、読み込んだ後の枚数と、追加カードの文（`esc()` を通したもの）を出します（`js/deck.js` の `loadSharedDeckFromHash()`）。
+- 作る側も、読み込む側の上限に収まらないコードは作らず「あと◯枚減らすと共有できます」と出します（`shared/deckcode.js` の `fitDeckCode()`）。
+
+### 入力の掃除
+
+- 名前（12文字）・JOKER の文（40文字）・ソロのコメント（80文字・改行可）・追加カード（40文字）は、`shared/text.js` の `cleanText()`（コメントは改行を残す `cleanMultiline()`）を通します。NFKC で正規化 → 制御文字・見えない文字（ゼロ幅文字・方向制御文字など）を削除 → URL らしい部分を削除 → 空白をまとめる → 決まった言葉の一覧を同じ長さの「＊」に置き換え → 文字数で切る、の順です。とても長い入力は、最初に上限の8倍で切ってから掃除します。
+- HTML の記号は消さず、画面に出すときの `esc()` で無害にします。
 
 ### 画面への表示
 
-- 名前・追加カード・JOKER の文など人が入れた文は、`esc()`（`&` `<` `>` `"` `'` を実体参照にする）を通してから HTML に入れています（`js/util.js` の `esc()`、各 `views-*.js`・`render.js`・`deck.js`）。
-- 画面の `onclick` に入る値は、数字の番号か決まった文字列だけです（`js/deck.js`・`js/render.js`・`js/views-solo.js`・`js/views-multi.js`）。
+- 画面の HTML は `js/views/` の関数が文字列で組み立て、`js/render.js`（本文・上の帯・下の帯・デッキ編集）と `js/ui.js`（確認ダイアログの本文）で `innerHTML` に入れます。人が入れた文・カードの文はすべて `esc()`（`&` `<` `>` `"` `'` を実体参照にする。`shared/text.js`）を通し、数は `Number()` を通してから入れます。
+- HTML にインラインの処理（`onclick` など）・`<script>`・`style` 属性はありません。押されたボタンは `data-action`（決まった名前）と `data-index`・`data-value`（数字か決まった文字列）で区別し、`js/main.js` が `document` で受けて対応表の関数を呼びます。対応表に無い名前は何もしません。
+- 見た目を JS から変えるのは、開票の棒の幅（`element.style.width`）と、上の帯・下の帯の高さの CSS 変数だけです。CSSOM 経由なので CSP の `style-src 'self'` に当たりません。
+- ソロの結果の画像は canvas に描いて `data:` URL にします（`js/share-image.js`）。
 
-### 応答ヘッダ
+### 応答ヘッダ（`_headers`）
 
-- `X-Robots-Tag: noindex, nofollow` だけを付けています（`local/public/_headers`）。Content-Security-Policy は付けていません。
+```
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
+X-Frame-Options: DENY
+X-Robots-Tag: noindex, nofollow
+```
+
+- `blob:` は今は使っていません。
+- 手元の `node scripts/serve-static.mjs local/public` も同じ `_headers` を読んで同じヘッダを付けます。このヘッダのもとで Chromium と WebKit でソロ・対戦・デッキ編集・共有を最後まで遊び、CSP の違反（`securitypolicyviolation`）が0件であることを確かめました。
 
 ---
 
@@ -118,7 +143,7 @@ Durable Objects の無料枠を超えて呼び出しが失敗したときは 503
   - 設定は決まった値だけ受け付ける：ルールは `normal` / `blackjack`、JOKER は真偽値、時間は 60 / 90 / 120 秒
   - 出すカードの番号は整数で手札の範囲内のものだけ、矛盾するカードは拒否、投票先は部屋にいる参加者だけ、1回戦に1回だけ（`game.js` の `submitSelection()`・`castVote()`）
 - **部屋への参加**（`room.js` の `/ws`）：合言葉が一致すれば同じ人として戻れる。合言葉が無い・違う場合は、部屋を立てる方式でロビーにいて、4人未満のときだけ新しい参加者として入れる。同じ人の古い接続は閉じる。
-- **共有デッキのコード**（`deckcode.js`）：長さ16000文字まで・展開後64KB まで（展開しながら数えて超えたら止める）・追加カードは200枚まで・1枚40文字まで（`cleanText()` を通す）。外す番号は整数で範囲内のものだけ。版 `v` が1でなければ読まない。
+- **共有デッキのコード**（`deckcode.js`。中身は1台版と同じ `shared/deckcode.js`）：長さ16000文字まで・展開後64KB まで（展開しながら数えて超えたら止める）・追加カードは200枚まで・1枚は長さを切ってから `cleanText()` を通して40文字まで。外す番号は整数で範囲内のものだけ。版 `v` が1でなければ読まない。
 - **お問い合わせ**（`board.js`）：本文は NFKC・制御文字の削除・2000文字まで、空なら 400。返信先は NFKC・200文字まで。種類は決まった3つ以外は「その他」。
 
 ### 回数制限
@@ -169,4 +194,4 @@ Durable Objects の無料枠を超えて呼び出しが失敗したときは 503
 ## 5. 確かめ方
 
 - 単体テスト：`cd online && npm install && npm test`（`online/test/`。`cleanText()`・`viewFor()` が他人の手札や合言葉を渡さないこと・共有デッキの上限・部屋コードの形・`esc()` などを確かめます）
-- 手元で動かす：`cd online && npm run dev` で http://localhost:8787 。1台で遊ぶ版は `local/public` を静的ファイルとして配れば動きます。
+- 手元で動かす：`cd online && npm run dev` で http://localhost:8787 。1台で遊ぶ版は `node scripts/serve-static.mjs local/public 8000` で http://127.0.0.1:8000 （本番と同じ CSP などのヘッダを付けて配ります）。

@@ -1,11 +1,13 @@
-// N長1短ゲーム（1台で遊ぶ版）: カードのデータ（ポジション・短所・長所・矛盾の組・JOKER の例文・CPU 用の手がかり）。
-// ふつうの <script>（ES modules ではない）として index.html から順に読み込む。
-// 関数と変数はページ全体で共有される（元は1つの <script> だったものを役割ごとに分けただけ）。
-
-// =========================================================================
-// 3. 原作リスペクト収録カードデータ（最小構成）
-// =========================================================================
-const POSITIONS = [
+// カードのデータ（ポジション・短所・長所・矛盾の組・JOKER の例文・CPU 用の手がかり）と、矛盾の判定。
+//
+// 正本はこのファイル（shared/cards.js）。local/public/js/shared/ と online/core/src/shared/ にある
+// 同じ名前のファイルは scripts/sync-shared.mjs が作るバイト単位の写しなので、直すときはここを直して
+// `node scripts/sync-shared.mjs` を実行する（`--check` で写しがずれていないかを確かめられる）。
+//
+// FLAWS・STRENGTHS の並び（番号）は共有デッキのコード（#deck=）の「外した初期カードの番号」に使うので、
+// v1 として凍結している。途中への挿入・削除・並べ替えをすると、配った URL が別のデッキになる。
+// 足すときは末尾に足す（online/test/shared-cards.test.js が先頭からの並びのハッシュを確かめる）。
+export const POSITIONS = deepFreeze([
   {
     name: "採用面接",
     icon: "💼",
@@ -41,9 +43,9 @@ const POSITIONS = [
     grad: ["#1f3040", "#2c4257"],
     desc: "仕事で組めるか？"
   }
-];
+]);
 
-const FLAWS = [
+export const FLAWS = Object.freeze([
   "キレやすい",
   "メガネが指紋で真っ白",
   "企業のTwitterをフォロー＆リツイートしている（リア垢）",
@@ -68,9 +70,9 @@ const FLAWS = [
   "恩知らず",
   "裏切り者",
   "布団をびしょ濡れにしてから寝る"
-];
+]);
 
-const STRENGTHS = [
+export const STRENGTHS = Object.freeze([
   "すぐ謝れる",
   "他人の成功を心から喜べる",
   "素直",
@@ -130,9 +132,11 @@ const STRENGTHS = [
   "人類で一番頭がいい",
   "雄弁",
   "率先して掃除する"
-];
+]);
 
-const CONTRADICTIONS = {
+// 短所 → その短所と同時には出せない長所。プロトタイプを持たない凍結したオブジェクトにして、
+// "constructor"・"__proto__" のような名前の短所でも Object.prototype の値を拾わないようにしている。
+export const CONTRADICTIONS = deepFreeze(Object.assign(Object.create(null), {
   "キレやすい": ["絶対に怒らない", "人前では常に上機嫌", "常に微笑んでいる"],
   "謝らない": ["すぐ謝れる"],
   "秘密を守れない": ["口が堅い"],
@@ -145,11 +149,9 @@ const CONTRADICTIONS = {
   "裏切り者": ["人生で一度も嘘をついたことがない"],
   "鼻くそを食べる": ["キモいことを絶対に言わない"],
   "何にも本気にならない": ["一緒に遊ぶときプランをめっちゃ考えてきてくれる", "率先して掃除する"]
-};
+}));
 
-const JOKER_ID = "__JOKER__";
-
-const JOKER_IDEAS = [
+export const JOKER_IDEAS = Object.freeze([
   "短所すら愛嬌に見える圧倒的な人柄",
   "どんな失敗も笑いに変える天性の明るさ",
   "困った時に必ず一番に駆けつけて助けてくれる",
@@ -157,9 +159,9 @@ const JOKER_IDEAS = [
   "初対面で誰からも好かれる無敵のオーラ",
   "自分のためだけに全力で味方してくれる誠実さ",
   "圧倒的な実績で周囲の誰も文句を言えない"
-];
+]);
 
-const HEAVY_FLAWS = new Set([
+export const HEAVY_FLAWS = new Set([
   "会うたびに公のものを破壊してしまう",
   "裏切り者",
   "鼻くそを食べる",
@@ -170,4 +172,20 @@ const HEAVY_FLAWS = new Set([
   "首が臭う"
 ]);
 
-const STRONG_KEYWORDS = ["年収", "貯金", "ランキング1位", "国民的", "一番頭がいい", "不老", "奢って", "顔が本当に良い", "武道館"];
+export const STRONG_KEYWORDS = Object.freeze(["年収", "貯金", "ランキング1位", "国民的", "一番頭がいい", "不老", "奢って", "顔が本当に良い", "武道館"]);
+
+const CONTRADICTION_MAP = new Map(Object.entries(CONTRADICTIONS));
+
+// 長所 text が、短所の一覧 flawList のどれかと矛盾するか。
+// 短所の文は人が入れたもの（自作カード・共有デッキ）もあるので、Map で引く（Object のキーとしては引かない）。
+export function isContradicting(text, flawList) {
+  return flawList.some(f => {
+    const list = CONTRADICTION_MAP.get(f);
+    return list !== undefined && list.includes(text);
+  });
+}
+
+function deepFreeze(o) {
+  for (const v of Object.values(o)) if (v && typeof v === "object") deepFreeze(v);
+  return Object.freeze(o);
+}
