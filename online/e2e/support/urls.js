@@ -1,7 +1,7 @@
 // 試験で使うサーバーの場所と、試験専用の値。playwright.config.js と各試験の両方から読む。
 
 export const ONLINE_PORT = Number(process.env.E2E_ONLINE_PORT || 8790);
-export const LOCAL_PORT = Number(process.env.E2E_LOCAL_PORT || 8791);
+export const LOCAL_PORT = Number(process.env.E2E_LOCAL_PORT || 8798);
 
 // localhost は環境によって ::1 に向くので、サーバーと同じ 127.0.0.1 にそろえる
 export const ONLINE_URL = `http://127.0.0.1:${ONLINE_PORT}`;

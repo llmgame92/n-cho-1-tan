@@ -18,8 +18,9 @@ export function roomCodeLocator(page) {
   return page.getByLabel("部屋コード", { exact: true });
 }
 
-export async function createRoom(page, name) {
-  await openTitle(page);
+// url：タイトルの場所（既定は baseURL の "/"。1台版の試験から呼ぶときは絶対 URL を渡す）
+export async function createRoom(page, name, { url = "/" } = {}) {
+  await openTitle(page, url);
   await enterName(page, name);
   await page.getByRole("button", { name: "部屋を作る", exact: true }).click();
   const code = roomCodeLocator(page);
