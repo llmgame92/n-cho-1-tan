@@ -5,7 +5,9 @@
 // 各メッセージの定義
 //   host    ：ホストだけの操作なら、ホストでない（または phases 以外の段階の）ときに返すエラー文
 //   phases  ：受け付ける段階（省略 = どの段階でも run を呼ぶ）
-//   takeover：ホストが切断中なら、その場で送った人へホストを移してから処理する（「開始」「もう一度」。docs/PROTOCOL.md）
+//   takeover：ホストが切断して hostGraceMs（30秒）たっているなら、その場で送った人へホストを移してから処理する
+//             （「開始」「もう一度」。docs/PROTOCOL.md）。処理がエラー文を返したら、ホストも元へ戻す
+//             （例外のときは room.js が状態ごと元へ戻す）。切断して間もないホストから横取りはできない
 //   run(ctx, msg)：処理。戻り値は null（成功・何もしない）か、送った人だけに返すエラー文
 //
 // ctx：{ st, me, pid, now, timing, sockets（つながっている人の ID）, waiting()（待つ人の ID）,
@@ -13,7 +15,7 @@
 // 値の範囲（ルール名・秒数・カード番号・投票先・文の長さなど）は phases.js の各関数で確かめる。
 import {
   addPlayer, removePlayer, renamePlayer, applySettings, banToken, startCustom, submitCustom, setDraft,
-  submitSelection, castVote, resetToLobby, hostAwaySince, pickHost
+  submitSelection, castVote, resetToLobby, hostTransferDue, pickHost, setLocked
 } from "./phases.js";
 import { deckShortage } from "./rules.js";
 import { decodeDeck } from "./deckcode.js";
@@ -22,7 +24,13 @@ import { MAX_PLAYERS } from "./limits.js";
 
 const HANDLERS = new Map([
   ["rename", {
-    run: (ctx, msg) => renamePlayer(ctx.st, ctx.pid, msg.name)
+    run: (ctx, msg) => renamePlayer(ctx.st, ctx.pid, msg.name, ctx.now)
+  }],
+
+  // 部屋の鍵：ロビーでも対戦中でも。{ type:"lock", on:true|false }
+  ["lock", {
+    host: "鍵をかけられるのはホストだけです",
+    run: (ctx, msg) => setLocked(ctx.st, msg.on)
   }],
 
   ["settings", {
@@ -125,14 +133,18 @@ export function isKnownMessage(type) {
 export async function handleMessage(ctx, msg) {
   const h = HANDLERS.get(msg.type);
   if (!h) return null;
-  const phaseOk = !h.phases || h.phases.includes(ctx.st.status);
+  const st = ctx.st;
+  const phaseOk = !h.phases || h.phases.includes(st.status);
+  const hostBefore = st.hostId;
   if (h.host) {
-    if (phaseOk && h.takeover && ctx.st.hostId !== ctx.pid && hostAwaySince(ctx.st, ctx.sockets) !== null) {
-      pickHost(ctx.st, ctx.sockets, ctx.pid);
+    if (phaseOk && h.takeover && st.hostId !== ctx.pid && hostTransferDue(st, ctx.sockets, ctx.now, ctx.timing)) {
+      pickHost(st, ctx.sockets, ctx.pid);
     }
-    if (!phaseOk || ctx.st.hostId !== ctx.pid) return h.host;
+    if (!phaseOk || st.hostId !== ctx.pid) { st.hostId = hostBefore; return h.host; }
   } else if (!phaseOk) {
     return null;
   }
-  return (await h.run(ctx, msg)) || null;
+  const err = (await h.run(ctx, msg)) || null;
+  if (err && h.takeover) st.hostId = hostBefore; // 失敗した「開始」で、ホストだけ移ったままにしない
+  return err;
 }

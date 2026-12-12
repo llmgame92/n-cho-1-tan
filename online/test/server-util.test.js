@@ -47,7 +47,7 @@ test("H2：Rate Limiting バインディングがあれば使い、無ければ 
   let ok = 0;
   for (let i = 0; i < IP_CREATE_PER_MIN + 5; i++) if (await allow({}, "create", ip)) ok++;
   assert.equal(ok, IP_CREATE_PER_MIN);
-  assert.deepEqual(Object.keys(BUCKETS).sort(), ["admin", "create", "join", "match"]);
+  assert.deepEqual(Object.keys(BUCKETS).sort(), ["admin", "create", "health", "join", "match"]);
 });
 
 // --- M5：500 と 503 --------------------------------------------------------------------

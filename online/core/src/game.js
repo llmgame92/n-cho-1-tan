@@ -11,7 +11,7 @@ export {
 } from "./rules.js";
 export { cpuName, cpuJokerText, cpuMove, cpuVote } from "./cpu.js";
 export {
-  createRoom, isReservedName, uniqueName, addPlayer, removePlayer, renamePlayer, applySettings, banToken, isBanned,
+  createRoom, isReservedName, uniqueName, addPlayer, removePlayer, renamePlayer, setLocked, applySettings, banToken, isBanned,
   waitingFor, nobodyCame, hostAwaySince, hostTransferDue, pickHost, phaseMs,
   startCustom, submitCustom, setDraft, finishCustom, submitSelection, startVote, castVote, tally, nextRound,
   advanceIfReady, onDeadline, resetToLobby

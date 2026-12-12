@@ -30,7 +30,7 @@ test("H1：知らない種類・Object.prototype の名前の種類は読まな�
   for (const t of ["constructor", "__proto__", "toString", "hasOwnProperty", "hello", "", "nope"]) {
     assert.equal(isKnownMessage(t), false, t);
   }
-  for (const t of ["rename", "settings", "deck", "addCpu", "kick", "start", "custom", "draft", "select", "vote", "ready", "leave"]) {
+  for (const t of ["rename", "settings", "deck", "addCpu", "kick", "start", "custom", "draft", "select", "vote", "ready", "leave", "lock"]) {
     assert.equal(isKnownMessage(t), true, t);
   }
 });
@@ -85,14 +85,65 @@ test("L12：外すと接続を 4003 で閉じる副作用を返し、合言葉�
   assert.equal(st.players.length, 2);
 });
 
-test("M2：ホストが切断中なら、開始を押した人へその場でホストを移して開始する", async () => {
+test("M2：ホストが切断して hostGraceMs たっていれば、開始を押した人へその場でホストを移して開始する", async () => {
   const { st, ps } = setup(3);
-  st.players[0].leftAt = T0 - 1000;
+  st.players[0].leftAt = T0 - TIMING.hostGraceMs;
   const sockets = new Set([ps[1].id, ps[2].id]);
   const err = await handleMessage(ctxFor(st, ps[2].id, sockets), { type: "start" });
   assert.equal(err, null);
   assert.equal(st.hostId, ps[2].id);
   assert.equal(st.status, "custom");
+});
+
+test("横取り：ホストが切断して間もない（hostGraceMs 未満）なら、開始・もう一度でホストを移さない", async () => {
+  const { st, ps } = setup(3);
+  st.players[0].leftAt = T0 - TIMING.hostGraceMs + 1;
+  const sockets = new Set([ps[1].id, ps[2].id]);
+  assert.equal(await handleMessage(ctxFor(st, ps[2].id, sockets), { type: "start" }), "開始できるのはホストだけです");
+  assert.equal(st.hostId, ps[0].id);
+  assert.equal(st.status, "lobby");
+  st.status = "final";
+  assert.equal(await handleMessage(ctxFor(st, ps[2].id, sockets), { type: "start" }), "開始できるのはホストだけです");
+  assert.equal(st.hostId, ps[0].id);
+  assert.equal(st.status, "final");
+});
+
+test("横取り：引き継いだ「開始」が失敗したら、ホストも元へ戻す（外す操作に使えない）", async () => {
+  const { st, ps } = setup(2);
+  st.players[0].leftAt = T0 - TIMING.hostGraceMs;
+  st.deck = { flaws: ["x"], strengths: ["y"] }; // デッキが足りず、開始は失敗する
+  const sockets = new Set([ps[1].id]);
+  const err = await handleMessage(ctxFor(st, ps[1].id, sockets), { type: "start" });
+  assert.match(err, /デッキが足りません/);
+  assert.equal(st.hostId, ps[0].id, "失敗したらホストは元のまま");
+  assert.equal(await handleMessage(ctxFor(st, ps[1].id, sockets), { type: "kick", pid: ps[0].id }), "外せるのはホストだけです");
+  assert.ok(st.players.some(p => p.id === ps[0].id));
+});
+
+test("部屋の鍵：ホストだけが on/off でき、ロビーでも対戦中でも使える。真偽値以外は断る", async () => {
+  const { st, ps } = setup(2);
+  assert.equal(st.locked, false);
+  assert.equal(await handleMessage(ctxFor(st, ps[1].id), { type: "lock", on: true }), "鍵をかけられるのはホストだけです");
+  assert.equal(st.locked, false);
+  assert.equal(await handleMessage(ctxFor(st, ps[0].id), { type: "lock", on: true }), null);
+  assert.equal(st.locked, true);
+  startCustom(st, T0);
+  assert.equal(await handleMessage(ctxFor(st, ps[0].id), { type: "lock", on: false }), null);
+  assert.equal(st.locked, false);
+  assert.equal(await handleMessage(ctxFor(st, ps[0].id), { type: "lock", on: "yes" }), "鍵の指定が読めません");
+  assert.equal(st.locked, false);
+});
+
+test("名前の変更は1人1分に5回まで。超えたら保存せずにエラー文（同じ名前は数えない）", async () => {
+  const { st, ps } = setup(2);
+  const at = (now) => ({ ...ctxFor(st, ps[0].id), now });
+  for (let i = 0; i < 5; i++) assert.equal(await handleMessage(at(T0 + i), { type: "rename", name: "名" + i }), null);
+  assert.equal(await handleMessage(at(T0 + 5), { type: "rename", name: "名4" }), null, "同じ名前は何もしない");
+  const before = JSON.stringify(st);
+  assert.match(await handleMessage(at(T0 + 10), { type: "rename", name: "もう一回" }), /1分に5回まで/);
+  assert.equal(JSON.stringify(st), before, "断ったときは何も変えない");
+  assert.equal(await handleMessage({ ...ctxFor(st, ps[1].id), now: T0 + 10 }, { type: "rename", name: "別の人" }), null, "人ごとに数える");
+  assert.equal(await handleMessage(at(T0 + 60000), { type: "rename", name: "もう一回" }), null, "1分たてば変えられる");
 });
 
 test("M2：ホストがつながっていれば、ほかの人の開始は断る", async () => {

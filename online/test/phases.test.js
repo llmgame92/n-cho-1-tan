@@ -99,22 +99,26 @@ test("M6：自作の短所は全員でお題に出る数まで。超えると出
   assert.equal(submitCustom(s2, q2[1].id, [{ kind: "strength", text: "長所なら入る" }]), null);
 });
 
-test("M6：ブラックジャックでは上限が倍（1回に2枚）。上限まで入れた自作の短所は全部お題に出る", () => {
+test("M6・伏せた短所：ブラックジャックでも自作の短所の上限は回数まで。自作の短所は必ず表のお題に出て、伏せる方には出ない", () => {
   const { st, ps } = room(2, 0);
   st.settings.rule = "blackjack";
   startCustom(st, T0);
-  assert.equal(customFlawLimit(st), 6);
-  const mine = ["A1", "A2", "A3"].map(t => ({ kind: "flaw", text: t }));
-  const yours = ["B1", "B2", "B3"].map(t => ({ kind: "flaw", text: t }));
+  assert.equal(customFlawLimit(st), 3, "表に出す短所の数（= 回数）まで");
+  const mine = ["A1", "A2"].map(t => ({ kind: "flaw", text: t }));
+  const yours = ["B1", "B2"].map(t => ({ kind: "flaw", text: t }));
   assert.equal(submitCustom(st, ps[0].id, mine), null);
-  assert.equal(submitCustom(st, ps[1].id, yours), null);
+  assert.match(submitCustom(st, ps[1].id, yours), /あと1枚まで/);
+  assert.equal(submitCustom(st, ps[1].id, yours.slice(0, 1)), null);
   advanceIfReady(st, T0, humans(st));
-  const shown = [];
+  const visible = [], hidden = [];
   for (let guard = 0; guard < 40 && st.status !== "final"; guard++) {
-    if (st.status === "select" && !shown.includes(st.flaws.visible)) shown.push(st.flaws.visible, st.flaws.hidden);
+    if (st.status === "select" && !visible.includes(st.flaws.visible)) { visible.push(st.flaws.visible); hidden.push(st.flaws.hidden); }
     playStep(st);
   }
-  assert.deepEqual(shown.sort(), ["A1", "A2", "A3", "B1", "B2", "B3"]);
+  assert.deepEqual(visible.slice().sort(), ["A1", "A2", "B1"], "自作の短所は全部、表のお題に出る");
+  assert.ok(hidden.every(h => h && !["A1", "A2", "B1"].includes(h)), "伏せる方は自作でない短所");
+  assert.equal(st.history.length, 3);
+  assert.ok(st.history.every(h => h.hidden));
 });
 
 function playStep(st) {

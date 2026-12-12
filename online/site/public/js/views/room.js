@@ -114,14 +114,14 @@ function viewCustom(v) {
   // 自分が出した自作カードは you.custom にだけ入っている（参加者一覧には載らない。提出前のほかの人のカードは見えない設計）
   const mine = v.you && Array.isArray(v.you.custom) ? v.you.custom : [];
   const waiting = v.players.filter(q => !q.isAI && !q.customDone && q.connected).map(q => q.name);
-  // 自作の短所は全員で customFlawLimit 枚まで（お題に出る短所の数）。あといくつ入れられるか（入力中の分を引く）
+  // 自作の短所は全員で customFlawLimit 枚まで（表に出す短所の数 = 回数。N長2短でも伏せる方には使わない）。あといくつ入れられるか（入力中の分を引く）
   const limit = Number(v.customFlawLimit) || 0;
   const left = flawRoom(v);
   return (
     '<div class="hero hero-custom">' +
       '<div class="hero-emblem">◆ CUSTOM CARDS ◆</div>' +
       '<h1 class="hero-title hero-title--m" tabindex="-1">自作カードを入れよう</h1>' +
-      '<p class="hero-sub">3枚まで。<strong>長所</strong>は誰かの手札に入ります。<strong>短所</strong>は全員で合わせて' + limit + '枚まで（この対戦のお題の数）入れられ、入れた短所は必ずどこかの回のお題に出ます。</p>' +
+      '<p class="hero-sub">3枚まで。<strong>長所</strong>は誰かの手札に入ります。<strong>短所</strong>は全員で合わせて' + limit + '枚まで（この対戦の回数）入れられ、入れた短所は必ずどこかの回のお題に出ます' + (v.settings && v.settings.rule === "blackjack" ? '（伏せる2枚目には使いません）' : '') + '。</p>' +
       timerHtml(v.deadline, "締め切りまで") +
     '</div>' +
     (done

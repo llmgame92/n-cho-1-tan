@@ -8,11 +8,15 @@
 //     例外は console.error に出す。アラームで retryMs 後にやり直す（失敗が続くと間をあける）
 //   ・状態が変わったときだけ保存し（キー "st" の1件）、変わったときだけ全員へ state を配る。
 //     アラームは時刻が変わるときだけ設定し直す（書き込みを増やさない）
+//   ・保存は部屋ごとに1分 ROOM_SAVES_PER_MIN 回まで（無料枠の書き込みを守る。save()）。超えた分はその場で保存せず、
+//     窓の終わり（deferredAt）にアラームでまとめて保存する。それまでの間はタイマーを残して Durable Object をメモリに留め、
+//     タイマーでも同じ時刻に保存する（ハイバネーションで保存前の状態を失わないため。先に来た方が保存し、後の方は何もしない）
 // 接続（docs/PROTOCOL.md）
 //   ・/ws は部屋が無ければ 404。つないだら最初の hello（合言葉・名前）を待ち、helloTimeoutMs で 4408 で閉じる
 //   ・hello の前のメッセージ・hello の2通目・知らない種類のメッセージは読まない
 //   ・長さが MAX_MSG_CHARS を超えたら 4009、送る回数が多すぎたら 4008 で閉じる（limits.js の MSG_PER_SEC・MSG_PER_MIN）
 //   ・同じ人が別の接続でつないだら古い方を 4001、ホストに外された人は 4003、部屋から抜けた人は 4002 で閉じる
+//   ・ホストが鍵をかけている部屋（st.locked）に新しい人が hello を送ったら、理由を送って 4005 で閉じる（合言葉で戻る人は入れる）
 // 切断の猶予・ホストの引き継ぎ：phases.js の waitingFor()・hostTransferDue()。そのための時刻をアラームに入れる。
 // 保存するもの：部屋の状態 1件（"st"）。最後の人が切断してから idleCloseMs たつと deleteAll() で消す（つながっている人がいる間は消さない）。
 // ランダムマッチで作ったのに誰も来なかった部屋は、締め切りが来ても進めずに止めておく（誰も見ない対戦のために書き込まない）。
@@ -30,12 +34,16 @@ import { isRoomCode } from "./codes.js";
 import { sha256Hex } from "./auth.js";
 import { isCapacityError } from "./errors.js";
 import { isMaintenance, maintenanceResponse, closeForMaintenance } from "./maintenance.js";
-import { MAX_PLAYERS, MAX_MSG_CHARS, MSG_PER_SEC, MSG_PER_MIN, PRE_HELLO_MAX_MSGS, timingFrom } from "./limits.js";
+import {
+  MAX_PLAYERS, MAX_MSG_CHARS, MSG_PER_SEC, MSG_PER_MIN, PRE_HELLO_MAX_MSGS, ROOM_SAVES_PER_MIN, timingFrom
+} from "./limits.js";
 
 const OPEN = 1; // WebSocket の readyState：つながっている
 const IN_GAME = ["custom", "select", "vote", "tally"];
 const MSG_FAILED = "サーバーで問題が起きたため、いまの操作は取り消しました。もう一度お試しください";
 const MSG_BUSY = "混み合っているため、いまの操作は取り消しました。少し時間をおいてお試しください";
+const LOCKED_CLOSE = 4005;
+const LOCKED_MESSAGE = "この部屋には、いま新しい人は入れません（ホストが鍵をかけています）";
 
 function closeWs(ws, code, reason) {
   try { ws.close(code, reason); } catch (e) { /* すでに閉じている */ }
@@ -63,6 +71,9 @@ export class GameRoom extends DurableObject {
     this.dirty = false;             // 保存していない変更（下書き）がある
     this.flushTimer = null;
     this.failures = 0;              // 続けて失敗した回数（やり直しの間隔に使う）
+    this.saves = { at: 0, n: 0 };   // 保存の回数（1分の窓。メモリだけ）
+    this.deferredAt = null;         // 回数を超えて後回しにした保存を行う時刻（無ければ null）
+    this.deferTimer = null;
     // ping は Durable Object を起こさずに返す（費用がかからない）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
     ctx.blockConcurrencyWhile(async () => {
@@ -108,9 +119,9 @@ export class GameRoom extends DurableObject {
       changed = this.st !== null && JSON.stringify(this.st) !== before;
       // 下書き（quiet）は、下書きのほかに何も変わっていなければ、保存をまとめて後で・配信もしない
       if (changed && job.quiet && before !== null && withoutDrafts(JSON.parse(before)) !== withoutDrafts(this.st)) job.quiet = false;
-      if (changed && !job.quiet) await this.persist();
+      if (changed && !job.quiet) await this.save(job.now);
       else if (changed) this.markDirty();
-      else if (job.flush && this.dirty) await this.persist();
+      else if (job.flush && this.dirty) await this.save(job.now);
       this.failures = 0;
     } catch (e) {
       job.failed = true;
@@ -151,6 +162,26 @@ export class GameRoom extends DurableObject {
   async persist() {
     await this.ctx.storage.put("st", this.st);
     this.dirty = false;
+    this.deferredAt = null;
+  }
+
+  // 保存する。この1分の保存が ROOM_SAVES_PER_MIN 回に達していたら、保存せずに窓の終わりへ後回しにする
+  // （状態はメモリにあり、配信もする。後回しの保存は alarm() と deferTimer が行う）
+  async save(now) {
+    if (now - this.saves.at >= 60000) this.saves = { at: now, n: 0 };
+    if (this.saves.n >= ROOM_SAVES_PER_MIN) {
+      this.dirty = true;
+      this.deferredAt = this.saves.at + 60000;
+      if (!this.deferTimer) {
+        this.deferTimer = setTimeout(() => {
+          this.deferTimer = null;
+          this.run(job => { job.flush = true; });
+        }, Math.max(0, this.deferredAt - now));
+      }
+      return;
+    }
+    this.saves.n += 1;
+    await this.persist();
   }
 
   // 下書きは、draftFlushMs の間に届いたものをまとめて1回で保存する
@@ -168,6 +199,7 @@ export class GameRoom extends DurableObject {
     this.st = null;
     this.alarmAt = null;
     this.dirty = false;
+    this.deferredAt = null;
     for (const { ws } of this.openSockets()) closeWs(ws, 4004, "room gone");
   }
 
@@ -190,6 +222,7 @@ export class GameRoom extends DurableObject {
     const away = hostAwaySince(st, sockets);
     if (!this.maintenance && away !== null && sockets.size > 0) times.push(Math.max(now, away + t.hostGraceMs));
     if (!this.maintenance && sockets.size === 0) times.push(st.lastActive + t.idleCloseMs);
+    if (this.dirty && this.deferredAt !== null) times.push(this.deferredAt); // 後回しにした保存
     let next = times.length ? Math.min(...times) : null;
     // 処理に失敗している間は間を空けてやり直す（過ぎた締め切りのまま、すぐ鳴り続けないように。
     // 例外は step() で受け止めるので、Cloudflare のアラームの自動の再試行は効かない）
@@ -340,13 +373,12 @@ export class GameRoom extends DurableObject {
     const reject = (code, reason, message) => { job.effects.push({ kind: "close", ws, code, reason, message }); };
     const token = typeof msg.token === "string" && msg.token.length <= 100 ? msg.token : "";
     let me = token ? st.players.find(p => !p.isAI && p.token === token) : null;
-    let isNew = false;
     if (!me) {
       if (token && isBanned(st, await sha256Hex(token))) return reject(4003, "kicked", "ホストにこの部屋から外されています");
+      if (st.locked) return reject(LOCKED_CLOSE, "locked", LOCKED_MESSAGE);
       if (st.mode !== "room" || st.status !== "lobby") return reject(4000, "rejected", "この部屋はすでに対戦中です");
       if (st.players.length >= MAX_PLAYERS) return reject(4000, "rejected", "この部屋は満員です（" + MAX_PLAYERS + "人まで）");
       me = addPlayer(st, { name: msg.name, isAI: false });
-      isNew = true;
     }
     // 誰も来ないまま締め切りを過ぎて止めていたランダムマッチの部屋：来た人のために、いまの段階の締め切りを付け直す
     if (nobodyCame(st) && IN_GAME.includes(st.status) && st.deadline && job.now >= st.deadline) {
@@ -359,11 +391,8 @@ export class GameRoom extends DurableObject {
     ws.serializeAttachment({ pid: me.id });
     me.seen = true;
     me.leftAt = null;
-    // 新しい人が入ったときにホストが切断中なら、その場でつながっている人へ移す
-    if (isNew) {
-      const sockets = this.socketIds();
-      if (hostAwaySince(st, sockets) !== null) pickHost(st, sockets, null);
-    }
+    // ホストの引き継ぎは、入ってきた人がいても hostGraceMs（30秒）を待つ（step() の housekeeping() が hostTransferDue() で行う）。
+    // 入り直しを繰り返してホストを横取りできないように、ここではその場で移さない
     job.effects.push({ kind: "send", ws, data: { type: "joined", pid: me.id, token: me.token, code: st.code } });
     job.broadcast = true; // 状態が変わらなくても、つないだ人へは必ず state を送る
   }
@@ -411,6 +440,7 @@ export class GameRoom extends DurableObject {
   async alarm() {
     this.alarmAt = null; // 鳴ったアラームはもう残っていない
     await this.run(job => {
+      job.flush = true; // 後回しにした保存があれば、ここで保存する
       const st = this.st;
       if (this.maintenance) { this.sweepForMaintenance(job); return; }
       if (!st) return;

@@ -40,9 +40,11 @@ export function flawsNeeded(settings) {
   return settings.rounds * flawsPerRound(settings);
 }
 
-// 自作の短所を全員で何枚まで受け付けるか。お題に出る短所の数まで（それを超えると「必ずお題に出る」を守れない）
+// 自作の短所を全員で何枚まで受け付けるか。表に出す短所の数（= 回数）まで（それを超えると「必ずお題に出る」を守れない）。
+// N長2短でも、伏せる2枚目の短所には自作の短所を使わない（伏せた方が誰の短所か、作った本人に分かってしまうため。
+// 表の短所が別の人の作なら、伏せた方は自分の作だと言い当てられる）。伏せる短所は、いつも標準・共有デッキの短所から出す
 export function customFlawLimit(st) {
-  return flawsNeeded(st.settings);
+  return st.settings.rounds;
 }
 
 // 出し終えた人（customDone）の自作の短所の数。exceptPid の分は数えない（出し直しのとき）
@@ -93,7 +95,8 @@ export function deal(st) {
     if (k !== undefined) target.hand[k] = { t: c.t, by: c.by, j: false };
   });
   st.players.forEach(p => { p.hand = shuffle(p.hand); });
-  // 自作の短所は先に使う（customFlawLimit() までしか受け付けないので、全部がどこかの回で出る）
+  // 自作の短所は先に使う（customFlawLimit() = 回数 までしか受け付けないので、全部がどこかの回の表の短所として出る。
+  // 伏せる2枚目は phases.js の setupRound() が、山の中の自作でない短所（by が null）から取る）
   const customFlaws = shuffle(st.players.flatMap(p => p.custom.filter(c => c.kind === "flaw").map(c => ({ t: c.t, by: p.name }))));
   st.flawDeck = customFlaws.concat(shuffle(flaws).map(t => ({ t, by: null })));
   st.position = shuffle(POSITIONS)[0];

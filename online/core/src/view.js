@@ -3,7 +3,7 @@
 //
 // 渡さないもの
 //   ・合言葉（token）・外した人の一覧（banned）・これから出す短所の山（flawDeck）・共有デッキのカードの中身（枚数だけ）
-//   ・他人の手札（枚数 handCount だけ）・他人の自作カード・他人の下書き（draft）
+//   ・他人の手札（枚数も渡さない。出した枚数が投票の前に分かってしまうため）・他人の自作カード・他人の下書き（draft）
 //   ・他人が出したカード：投票（vote）の段階まで。それまでは「出したか」（submitted）だけ
 //   ・伏せた2枚目の短所：めくられるまで。それまでは「あるか」（hasHidden）だけ
 //   ・誰が誰に投票したか：開票（tally）の段階から。投票中は「投票したか」（voted）だけ
@@ -34,6 +34,7 @@ export function viewFor(st, pid, connected, now) {
     mode: st.mode,
     status: st.status,
     hostId: st.hostId,
+    locked: !!st.locked, // ホストが鍵をかけている（新しい人は入れない）
     youId: pid,
     settings: {
       rule: st.settings.rule,
@@ -53,14 +54,13 @@ export function viewFor(st, pid, connected, now) {
       hidden: st.flaws.revealed ? st.flaws.hidden : null,
       hiddenBy: st.flaws.revealed ? (st.flaws.hiddenBy || null) : null
     },
-    customFlawLimit: customFlawLimit(st), // 自作の短所を全員で何枚まで入れられるか（= この対戦でお題に出る短所の数）
+    customFlawLimit: customFlawLimit(st), // 自作の短所を全員で何枚まで入れられるか（= 表に出す短所の数 = 回数）
     players: st.players.map(p => ({
       id: p.id,
       name: p.name,
       isAI: p.isAI,
       connected: p.isAI || connected.has(p.id),
       score: p.score,
-      handCount: p.hand.length,
       customDone: p.customDone,
       submitted: p.submitted,
       timedOut: p.timedOut,

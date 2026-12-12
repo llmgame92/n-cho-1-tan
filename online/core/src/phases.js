@@ -11,7 +11,7 @@
 //   ・ランダムマッチの部屋に、まだ一度もつないでいない人（対戦中の段階だけ。その段階の締め切りまで）
 // 人が入れた文はすべて text.js の cleanText() を通す。
 import {
-  MAX_PLAYERS, NAME_MAX_LEN, CARD_MAX_LEN, CUSTOM_MAX, KICK_BAN_MAX,
+  MAX_PLAYERS, NAME_MAX_LEN, CARD_MAX_LEN, CUSTOM_MAX, KICK_BAN_MAX, RENAME_PER_MIN,
   DEFAULT_SETTINGS, RULE_CHOICES, SELECT_SEC_CHOICES, TIMING
 } from "./limits.js";
 import { cleanText } from "./text.js";
@@ -45,6 +45,7 @@ export function createRoom({ code, mode, settings, now }) {
     history: [],
     deck: null,        // null = 標準デッキ。共有デッキを読み込むと { flaws, strengths }
     banned: [],        // ホストが外した人の合言葉の SHA-256（新しい参加者として入り直すのを断る）
+    locked: false,     // ホストが鍵をかけた（合言葉で戻る人のほかは入れない。room.js の hello が 4005 で閉じる）
     createdAt: now,
     lastActive: now    // 最後の人が切断した時刻（誰もつながっていない部屋を消す目安）
   };
@@ -115,15 +116,27 @@ export function removePlayer(st, pid) {
   }
 }
 
-// 名前を変える（ロビーだけ）。戻り値は null（成功）か、画面に出すエラー文。
-export function renamePlayer(st, pid, raw) {
+// 名前を変える（ロビーだけ・1人あたり1分に RENAME_PER_MIN 回まで）。戻り値は null（成功）か、画面に出すエラー文。
+// 回数は、実際に名前が変わった時刻（p.renames。直近の RENAME_PER_MIN 件）で数える。断ったとき・同じ名前のときは何も変えない（保存しない）。
+export function renamePlayer(st, pid, raw, now = 0) {
   const p = st.players.find(q => q.id === pid && !q.isAI);
   if (!p || st.status !== "lobby") return "名前を変えられるのはロビーにいる間だけです";
   const nm = cleanText(raw, NAME_MAX_LEN);
   if (!nm) return "名前を入れてください";
   if (isReservedName(nm)) return "その名前は使えません";
   if (st.players.some(q => q.id !== pid && q.name === nm)) return "同じ名前の人がいます";
+  if (nm === p.name) return null;
+  const recent = (Array.isArray(p.renames) ? p.renames : []).filter(t => now - t < 60000);
+  if (recent.length >= RENAME_PER_MIN) return "名前を変えられるのは1分に" + RENAME_PER_MIN + "回までです。少し待ってからお試しください";
   p.name = nm;
+  p.renames = recent.concat(now).slice(-RENAME_PER_MIN);
+  return null;
+}
+
+// 部屋の鍵（ホストだけ。handlers.js）。on が true の間は、合言葉で戻る人のほかは入れない。戻り値は null か、エラー文
+export function setLocked(st, on) {
+  if (typeof on !== "boolean") return "鍵の指定が読めません";
+  st.locked = on;
   return null;
 }
 
@@ -304,7 +317,13 @@ function setupRound(st, now, timing) {
   const need = flawsPerRound(st.settings);
   if (st.flawDeck.length < need) { finishGame(st); return; } // 短所が尽きたら、そこで終える
   const v = st.flawDeck.shift();
-  const h = need === 2 ? st.flawDeck.shift() : null;
+  // 伏せる2枚目は自作でない短所から（rules.js の customFlawLimit()。自作の短所は表にだけ出す）
+  let h = null;
+  if (need === 2) {
+    const k = st.flawDeck.findIndex(f => !f.by);
+    if (k < 0) { finishGame(st); return; }
+    h = st.flawDeck.splice(k, 1)[0];
+  }
   st.flaws = { visible: v.t, visibleBy: v.by, hidden: h ? h.t : null, hiddenBy: h ? h.by : null, revealed: false };
   st.players.forEach(p => {
     p.selected = []; p.submitted = false; p.timedOut = false; p.usedDraft = false;
