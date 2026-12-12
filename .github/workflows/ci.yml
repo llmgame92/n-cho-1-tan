@@ -1,4 +1,5 @@
-# 単体テスト（npm test）と通し試験（npm run e2e）を、push と pull request のたびに回す。
+# push と pull request のたびに、秘密情報の検査・公開フォルダの検査・共有ファイルの写しの検査・
+# 単体テスト（npm test）・結合テスト（npm run test:integration）・通し試験（npm run e2e）を回す。
 # Cloudflare へのデプロイはしない。秘密情報も使わない（試験はこの中で立てた手元のサーバーだけを相手にする）。
 name: CI
 
@@ -14,6 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secrets:
+    # リポジトリの全履歴に、鍵・トークン・パスワードの類が入っていないかを gitleaks で調べる
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -32,8 +45,18 @@ jobs:
       - name: 依存を入れる
         run: npm ci
 
+      - name: 公開するフォルダに上げてはいけないファイルが無いか
+        run: node ../scripts/check-public-dirs.mjs
+        working-directory: online
+
+      - name: shared/ の写しが正本と同じか
+        run: node ../scripts/sync-shared.mjs --check
+
       - name: 単体テスト
         run: npm test
+
+      - name: 結合テスト（本物の WebSocket と Durable Objects）
+        run: npm run test:integration
 
       - name: 通し試験のブラウザを入れる（chromium・firefox・webkit）
         run: npx playwright install --with-deps
