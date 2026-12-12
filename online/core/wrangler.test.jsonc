@@ -1,0 +1,29 @@
+// 結合試験（npm run test:integration）専用：手元の wrangler dev でだけ使う。deploy には使わない（本番は wrangler.jsonc）。
+// TEST_TIMING：締め切り・猶予などの時間を短くする（src/limits.js の timingFrom()）。
+// ratelimits：試験で一度にたくさんつなぐので、IP ごとの上限を大きくしておく（上限を超えたときの 429 は RL_ADMIN で確かめる）。
+{
+  "name": "n1tan-online-test",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "vars": {
+    "DEV_ALLOW_LOCALHOST": "1",
+    "TEST_TIMING": "{\"customMs\":4000,\"selectMs\":4000,\"voteMs\":3000,\"tallyMs\":1500,\"graceMs\":2500,\"hostGraceMs\":3000,\"helloTimeoutMs\":1500,\"idleCloseMs\":5000,\"pairWaitMs\":2500,\"soloWaitMs\":3000,\"draftFlushMs\":300,\"retryMs\":1000}"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "MATCH", "class_name": "Matchmaker" },
+      { "name": "BOARD", "class_name": "Board" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Matchmaker"] },
+    { "tag": "v2", "new_sqlite_classes": ["Board"] }
+  ],
+  "ratelimits": [
+    { "name": "RL_CREATE", "namespace_id": "1601", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_MATCH", "namespace_id": "1604", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_JOIN", "namespace_id": "1602", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_ADMIN", "namespace_id": "1603", "simple": { "limit": 3, "period": 60 } }
+  ]
+}
