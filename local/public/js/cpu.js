@@ -1,7 +1,7 @@
 // N長1短ゲーム（1台で遊ぶ版）: CPU の考え方（出す長所と投票先を決める）。DOM を使わない純粋な関数。
 // 乱数は rnd（既定は Math.random）から取る。テストでは決まった乱数を渡す。
 import { HEAVY_FLAWS, STRONG_KEYWORDS, JOKER_IDEAS } from "./shared/cards.js";
-import { cardBlocked } from "./rules.js";
+import { cardBlocked, maxPlayable } from "./rules.js";
 
 // ポジションごとの JOKER の文（ポジション名は shared/cards.js の POSITIONS のもの）
 const JOKER_LINES = new Map([
@@ -46,7 +46,8 @@ export function cpuMove({ hand, flaw, isBlackjack, roundsLeft, positionName }, r
   } else if (!isHeavy && rnd() < 0.45) {
     count = 2;
   }
-  count = Math.max(1, Math.min(count, candidates.length));
+  // 残りの回戦に1枚ずつ残す上限（rules.js の maxPlayable）を守る
+  count = Math.max(1, Math.min(count, candidates.length, maxPlayable(hand.length, roundsLeft)));
 
   const chosen = candidates.slice(0, count);
   const usedJoker = chosen.some(c => c.card.isJoker);

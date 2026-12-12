@@ -1,7 +1,7 @@
 // 1台で遊ぶ版：対戦モード（1台を回して4人。人間2人＋CPU 2人・N長2短・JOKER）を最後まで
 import { test, expect } from "../support/test.js";
 import { LOCAL_URL } from "../support/urls.js";
-import { clickUntil, localTitle, openLocalTitle, playLocalMultiToFinal } from "../support/local.js";
+import { clickUntil, closeCutin, cutin, localTitle, openLocalTitle, playLocalMultiToFinal, roundNow } from "../support/local.js";
 
 test.use({ baseURL: LOCAL_URL });
 
@@ -22,11 +22,14 @@ test("対戦モード：4人（人間2人・CPU 2人）、N長2短・JOKER で3�
   await expect(page.getByRole("button", { name: /^P\d はCPU（/ })).toHaveCount(2);
   await names.nth(0).fill("プレイヤー甲");
   await names.nth(1).fill("プレイヤー乙");
-  await page.getByRole("button", { name: "対戦をはじめる（3回戦）" }).click();
+  await page.getByRole("button", { name: "対戦をはじめる（全3回戦）" }).click();
 
-  // 1回戦の最初は、人間が2人いるので手札を隠す画面から
-  await expect(page.getByText("プレイヤー甲 の番です")).toBeVisible();
-  await expect(page.getByText("Round 1 / 3", { exact: true })).toBeVisible();
+  // 1回戦の最初はテーマのカットイン。閉じると、人間が2人いるので手札を隠す画面から
+  await expect(cutin(page)).toBeVisible();
+  await closeCutin(page);
+  await expect(page.getByRole("heading", { name: "端末を プレイヤー甲 さん に渡してください" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "プレイヤー甲 です。手札を見る" })).toBeVisible();
+  await expect(roundNow(page)).toHaveText("第1回戦／全3回戦");
 
   let revealText = "";
   const { jokers } = await playLocalMultiToFinal(page, {

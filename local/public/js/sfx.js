@@ -76,6 +76,13 @@ export const SFX = {
     this.tone(165, 0.12, "sawtooth", 0.09, 0, 140);
     this.tone(142, 0.14, "sawtooth", 0.08, 0.09, 118);
   },
+  // テーマ・回戦のカットイン（短いきらめき）
+  cutin() {
+    this.noise(0.18, 0.05, 0, 900);
+    this.tone(523.25, 0.12, "triangle", 0.12, 0.02);
+    this.tone(783.99, 0.14, "triangle", 0.12, 0.1);
+    this.tone(1046.5, 0.22, "sine", 0.1, 0.18);
+  },
   submit() {
     this.noise(0.07, 0.06, 0, 1400);
     this.tone(440, 0.09, "triangle", 0.14, 0.03);

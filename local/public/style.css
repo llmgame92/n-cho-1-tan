@@ -1192,5 +1192,324 @@ dialog.modal .toast { position: absolute; }
   .fx-flash.gold, .fx-flash.crimson { animation: none; opacity: 0; }
 }
 
+/* ======================================================================
+   はじめての人が迷わないための改善（3段の骨組み・回戦の帯・カットイン・遊び方ガイド・初回だけのヒント）
+   ====================================================================== */
+
+/* 3段の骨組み（body.shell。対戦中・ソロの画面で、画面の高さが足りてキーボードが開いていないとき）
+   上：上の帯＋回戦の帯（.fixed-top）／真ん中：.scroll（#app）だけスクロール／下：.action-bar（#sticky-bar）
+   クラス名・文言・寸法は設計書 docs/design/onboarding/mockup.html にそろえる（オンライン版と同じ見た目にするため） */
+body.shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+body.shell .topbar { position: relative; flex: none; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+/* スマホ幅では、対戦中の上の帯の小さな題字は読み上げだけに残す（帯を1段にして、真ん中の段を広く取る） */
+@media (max-width: 480px) {
+  body.shell .topbar .brand-mini {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+}
+body.shell .fixed-top { flex: 0 0 auto; }
+body.shell .scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  /* 中身の幅は上の帯とそろえて 820px まで。スクロールの帯だけを画面の幅いっぱいにする */
+  padding: 10px max(12px, calc((100% - 820px) / 2)) 64px;
+}
+body.shell .action-bar { position: relative; flex: 0 0 auto; }
+/* キーボードが開いたとき：下のボタンを固定しない（入力欄に重ならないように、本文の続きに置く） */
+body.keyboard-open .action-bar { position: static; }
+
+/* 上の固定の段：回戦の帯とテーマつきの短所 */
+.fixed-top {
+  position: relative;
+  z-index: 3;
+  padding: 8px 12px 6px;
+  background: linear-gradient(180deg, var(--felt-edge), rgba(10, 32, 23, 0.96));
+  border-bottom: 1px solid rgba(212, 175, 55, 0.35);
+}
+.fixed-top[hidden] { display: none; }
+.fixed-top-inner { max-width: 820px; margin: 0 auto; }
+.round-strip { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.round-now { font-size: 20px; font-weight: 900; color: var(--gold-light); letter-spacing: 0.04em; line-height: 1.3; }
+.round-now small { font-size: 12px; color: #cbbf9e; font-weight: 600; margin-left: 4px; letter-spacing: 0; }
+.phase-name { font-size: 12px; color: #cbbf9e; font-weight: 700; }
+.phase-name strong { color: var(--ivory); }
+.round-dots { display: flex; gap: 5px; align-items: center; flex: none; }
+.round-dots i { width: 24px; height: 6px; border-radius: 3px; background: rgba(250, 246, 236, 0.2); }
+.round-dots i.done { background: var(--gold-dark); }
+.round-dots i.on { background: var(--gold-light); box-shadow: 0 0 8px rgba(243, 220, 143, 0.8); }
+
+/* テーマつきの短所（小さな形）。N長2短の2つ目（めくる札）は今までの形を小さくして横に並べる */
+.flaw-grid.flaw-row { margin: 0; gap: 8px; }
+.flaw-grid.flaw-row.two { grid-template-columns: 1fr 1fr; }
+.flaw-compact {
+  background: var(--ivory);
+  border-radius: 12px;
+  padding: 8px 12px;
+  border-top: 6px solid var(--crimson);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--shadow-card);
+}
+.flaw-compact .flaw-kicker { font-size: 11px; color: var(--crimson); font-weight: 800; margin: 0; letter-spacing: 0.04em; }
+.flaw-compact .flaw-text { font-size: 19px; font-weight: 900; line-height: 1.35; }
+.flaw-row .flip-wrap, .flaw-row .flip-inner, .flaw-row .flip-face { min-height: 0; }
+.flaw-row .flip-face { padding: 8px 12px; }
+.flaw-row .flip-back .flaw-kicker { font-size: 11px; margin-bottom: 2px; }
+.flaw-row .flip-back .flaw-text { font-size: 19px; line-height: 1.35; }
+.flaw-row .flip-label { font-size: 10px; letter-spacing: 0.06em; }
+.flaw-row .flip-note { font-size: 11px; }
+@media (max-width: 480px) {
+  .flaw-row.two .flaw-compact .flaw-text, .flaw-row.two .flip-back .flaw-text { font-size: 16px; }
+}
+.theme-chip {
+  display: inline-block;
+  align-self: flex-start;
+  width: fit-content;
+  background: var(--gold);
+  color: #1b1916;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 900;
+  margin-bottom: 6px;
+}
+
+/* 真ん中の段の下に続きがあるとき：下端のぼかしと「↓ 手札はあとN枚」 */
+.more-fade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--sticky-h, 0px);
+  height: 46px;
+  z-index: 6;   /* 真ん中の段（.container は z-index 5）の上、上下の固定の段の下 */
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 32, 23, 0), var(--felt-edge));
+}
+.more-fade[hidden] { display: none; }
+.more {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: rgba(212, 175, 55, 0.95);
+  color: #1b1916;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* 下の固定の段 */
+.sticky-bar.action-bar {
+  padding: 10px 12px calc(16px + env(safe-area-inset-bottom));
+  background: var(--felt-edge);
+  border-top: 1px solid rgba(212, 175, 55, 0.45);
+}
+.action-bar .sticky-bar-inner { gap: 8px; align-items: center; }
+.action-bar .btn { flex: 1; min-width: 0; }
+.action-bar .pill { flex: 0 0 auto; display: inline-block; line-height: 1.3; padding: 4px 10px; }
+.action-bar .pill small { font-weight: 500; }
+.action-bar .sticky-submit { max-width: none; }
+
+/* 対戦：1回に出せる枚数の上限（「あと○回戦あるので、今回は○枚まで」）と、パス（出せるカードなし） */
+.limit-note { font-size: 12px; font-weight: 800; color: var(--gold-light); }
+.card-btn.capped { opacity: 0.45; filter: grayscale(0.4); box-shadow: none; }
+.pass-note { font-weight: 900; color: var(--crimson); font-size: 0.875rem; }
+.pres-card.pass { opacity: 0.85; }
+.panel.pass-panel { border-color: var(--crimson); }
+
+/* 端末を次の人に渡す画面・全員が出し終えた画面 */
+.cover-box.handoff { padding: 30px 18px; }
+.handoff-icon { font-size: 44px; line-height: 1; margin-bottom: 8px; }
+.handoff-done { margin: 0 0 12px; font-weight: 800; color: var(--gold-light); font-size: 0.875rem; }
+.cover-box.handoff .cover-title { margin: 4px 0 14px; font-size: 1.375rem; line-height: 1.5; }
+.cover-box.handoff .cover-title strong { color: #fff; }
+.handoff-note { margin: 6px 0 0; font-size: 0.875rem; color: rgba(250, 246, 236, 0.88); }
+
+/* 投票：回答のカードをタップして選び、下の固定のボタンで投票する */
+.vote-pick {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  background: var(--ivory);
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 12px;
+  margin: 0;
+  border: 3px solid transparent;
+  box-shadow: var(--shadow-card);
+}
+.vote-pick.sel { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.35); }
+.vote-pick .vp-head { display: flex; justify-content: space-between; align-items: center; font-weight: 800; gap: 8px; }
+.vote-pick .vp-self { font-weight: 500; font-size: 12px; color: var(--ink-muted); margin-left: 2px; }
+.vote-pick .vp-chips { display: block; }
+.chipg { display: inline-block; background: var(--emerald-bg); color: var(--emerald); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; margin: 6px 6px 0 0; }
+.chipg.joker { background: linear-gradient(135deg, #241538, #140f1f); color: var(--gold-light); }
+.radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--ivory-border); display: inline-block; vertical-align: -4px; margin-right: 6px; background: #fff; }
+.sel .radio { border: 6px solid var(--gold-dark); }
+.vote-pick .contra-stamp { display: inline-block; margin-top: 6px; }
+.vote-question { color: var(--ivory); font-size: 16px; font-weight: 800; margin: 2px 0 4px; padding: 2px 4px; }
+.muted.vote-sub { margin: 0 0 10px; padding: 0 4px; }
+
+/* 初回だけのヒント */
+.coach {
+  position: relative;
+  background: #fff7dc;
+  color: var(--ink);
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+  padding: 10px 36px 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+.coach b { color: var(--crimson-dark); }
+.coach .x {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  color: var(--ink-muted);
+}
+
+/* タイトル：はじめての人の入口と3つの流れ */
+.guide-entry-wrap { margin: 0 0 14px; }
+.guide-entry {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--ivory);
+  color: var(--ink);
+  border: 2px solid var(--gold);
+  font-weight: 800;
+  font-size: 15px;
+}
+.guide-entry .ge-sub { display: block; font-weight: 500; font-size: 12px; color: var(--ink-sub); margin-top: 2px; }
+.guide-entry .ge-icon { font-size: 26px; flex: none; }
+.steps-mini { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.steps-mini li, .steps-mini div { background: rgba(250, 246, 236, 0.08); border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 10px; padding: 8px 6px; text-align: center; color: var(--ivory); font-size: 11.5px; line-height: 1.35; }
+.steps-mini b { display: block; color: var(--gold-light); font-size: 18px; }
+
+/* 遊び方ガイド（紙芝居）。dialog の中に mockup の guide-card を置く。ボタンは枠の下に固定 */
+#guide-modal[open] { flex-direction: column; }
+.guide-wrap { width: 100%; max-width: 420px; pointer-events: none; display: flex; flex-direction: column; align-items: center; max-height: 100%; }
+.guide-card {
+  pointer-events: auto;
+  background: var(--ivory);
+  color: var(--ink);
+  border-radius: 18px;
+  padding: 22px 20px 18px;
+  width: 100%;
+  box-shadow: var(--shadow-lift);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 90px);
+  min-height: 0;
+}
+.guide-head { display: flex; align-items: center; justify-content: space-between; margin: -8px -10px 4px 0; }
+.guide-heading { margin: 0; font-size: 15px; font-weight: 900; color: var(--ink-sub); }
+.guide-card .x { width: 44px; height: 44px; border: 0; background: transparent; font-size: 20px; color: var(--ink-muted); flex: none; }
+#guide-modal-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.guide-page { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.guide-step { font-size: 12px; font-weight: 800; line-height: 1; color: var(--gold-text); letter-spacing: 0.08em; }
+.guide-title { font-size: 21px; font-weight: 900; margin: 8px 0 12px; }
+.guide-ill { background: var(--felt-mid); border-radius: 12px; padding: 14px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-bottom: 12px; }
+.mini-card { background: var(--ivory); border-radius: 8px; padding: 8px; font-size: 11px; font-weight: 700; width: 84px; min-height: 56px; border-top: 5px solid var(--emerald); color: var(--ink); }
+.mini-card.flaw { border-top-color: var(--crimson); }
+.mini-card .k { font-size: 9px; color: var(--emerald); display: block; margin-bottom: 3px; }
+.mini-card.flaw .k { color: var(--crimson); }
+.plus { color: var(--gold-light); font-weight: 900; font-size: 20px; }
+@media (max-width: 400px) {
+  .guide-ill { padding: 12px 8px; gap: 6px; }
+  .mini-card { width: 76px; }
+}
+.guide-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+.guide-steps span { background: rgba(250, 246, 236, 0.1); border: 1px solid rgba(212, 175, 55, 0.45); border-radius: 8px; padding: 8px 4px; color: var(--ivory); text-align: center; font-size: 12px; font-weight: 800; }
+.guide-text { font-size: 14px; line-height: 1.7; margin: 0 0 6px; }
+.btn.guide-rules { margin-top: 6px; color: var(--ink-sub); border-color: var(--ivory-border); background: #fff; }
+.guide-foot { flex: none; }
+.dots { display: flex; gap: 6px; justify-content: center; margin: 12px 0; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--ivory-border); }
+.dots i.on { background: var(--gold-dark); width: 22px; border-radius: 4px; }
+.guide-card .btn-grid { grid-template-columns: 1fr 1fr; }
+.guide-nav .btn:not(.primary) { color: var(--ink-sub); background: #fff; border-color: var(--ivory-border); box-shadow: none; }
+.hint-line { font-size: 12px; color: var(--gold-light); text-align: center; margin: 14px 0 0; }
+
+/* テーマ・回戦のカットイン */
+.cutin {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(4, 14, 9, 0.2), rgba(4, 14, 9, 0.92) 30%, rgba(4, 14, 9, 0.92) 70%, rgba(4, 14, 9, 0.2));
+  animation: cutinFade 0.25s ease-out both;
+}
+/* 後ろが「端末を渡す」画面のときは塗りつぶす（重ねて見せない） */
+.cutin.solid { background: radial-gradient(circle at 50% 40%, var(--felt-center), var(--felt-edge)); }
+.cutin[hidden] { display: none; }
+.cutin-body { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.cutin-band {
+  width: 120%;
+  transform: rotate(-4deg);
+  background: linear-gradient(90deg, #6b4a12, #d4af37 30%, #f3dc8f 50%, #d4af37 70%, #6b4a12);
+  padding: 18px 0;
+  text-align: center;
+  box-shadow: 0 0 40px rgba(212, 175, 55, 0.6);
+  animation: cutinBand 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cutin-kicker { font-size: 13px; font-weight: 900; line-height: 1; letter-spacing: 0.3em; color: #3b2a08; }
+.cutin-name { font-size: 54px; font-weight: 900; color: #1b1916; line-height: 1.1; margin: 6px 0; }
+.cutin-icon { font-size: 40px; vertical-align: -6px; }
+.cutin-q { color: var(--ivory); font-size: 17px; font-weight: 800; margin-top: 34px; padding: 0 16px; text-align: center; line-height: 1.6; }
+.cutin-q em { font-style: normal; color: var(--gold-light); }
+.cutin-desc { font-size: 13px; color: #cbbf9e; font-weight: 500; }
+.cutin-q.cutin-rounds { margin-top: 22px; font-size: 14px; }
+.cutin-q.cutin-round-q { margin-top: 26px; }
+.cutin-skip { position: absolute; bottom: calc(26px + env(safe-area-inset-bottom)); color: #cbbf9e; font-size: 12px; }
+.round-cut .flaw-card { width: min(300px, 86vw); min-height: 0; transform: rotate(-2deg); box-shadow: var(--shadow-lift); }
+.round-title { font-size: 40px; font-weight: 900; color: var(--gold-light); margin-bottom: 18px; letter-spacing: 0.06em; text-align: center; animation: cutinPop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.round-title-sub { font-size: 15px; color: #cbbf9e; letter-spacing: 0; text-align: center; font-weight: 700; }
+.cutin.still, .cutin.still .cutin-band, .cutin.still .round-title { animation: none; }
+@keyframes cutinFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cutinBand { from { transform: translateX(-60%) rotate(-4deg); opacity: 0; } to { transform: translateX(0) rotate(-4deg); opacity: 1; } }
+@keyframes cutinPop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (max-width: 360px) {
+  .cutin-name { font-size: 44px; }
+}
+
 /* 404.html：見出しを語の途中で折り返さない */
 .nowrap { display: inline-block; }

@@ -1,19 +1,27 @@
 // N長1短ゲーム（1台で遊ぶ版）: 画面の描き直し。状態（state.js）から上の帯・本体・下の帯を毎回作り直す。
 //
+// 対戦中・ソロの画面は3段（body.shell。クラス名は設計書の mockup.html にそろえている）：
+//   上（固定）：上の帯（#topbar）＋回戦の帯とテーマつきの短所（#game-top.fixed-top）
+//   真ん中   ：#app.scroll。ここだけスクロールする。下に続きがあれば、下端をぼかして「↓ 手札はあとN枚」の札（#more-hint の .more）
+//   下（固定）：その画面で押すボタン（#sticky-bar.action-bar。iPhone の下端の余白を足す）
+// キーボードが開いたとき（入力欄にフォーカスがあり、visualViewport が大きく縮んだとき）と、画面の高さが低いときは、
+// 固定を外して普通の1枚のページに戻す（下のボタンが入力欄に重ならないように）。
+//
 // 画面の切り替え（showScreen）と、同じ画面の描き直し（render）を分けている。
 //   画面の切り替え：先頭へスクロールし、見出しにフォーカスを移し、直後の 0.4 秒の入力を無視する
 //                  （連打で次の画面のボタンまで押されないように）。前の画面の演出のタイマーは止める。
 //   同じ画面の描き直し：フォーカスがあった要素（入力欄なら文字の選択範囲も）を、描き直した後の同じ要素へ戻す。
-import { state, MAX_ROUNDS } from "./state.js";
+import { state } from "./state.js";
 import { SFX } from "./sfx.js";
 import { focusKey, focusByKey, focusScreenHeading } from "./ui.js";
 import { soloImageDataUrl, soloImageFileName } from "./share-image.js";
 import { soloShareText, soloComment } from "./rules.js";
-import { n } from "./views/parts.js";
 import { viewTitle } from "./views/title.js";
 import { viewSoloTurn, viewSoloResult } from "./views/solo.js";
-import { viewCover, viewTurn, viewReveal, viewVoteCover, viewVote, viewTally, viewFinal } from "./views/multi.js";
+import { viewCover, viewAllSet, viewTurn, viewReveal, viewVoteCover, viewVote, viewTally, viewFinal } from "./views/multi.js";
 import { viewDeckBody } from "./views/deck.js";
+import { viewGameTop, viewActionBar } from "./views/frame.js";
+import { viewGuideBody } from "./views/guide.js";
 
 const INPUT_LOCK_MS = 400;
 
@@ -23,6 +31,7 @@ const VIEWS = {
   solo_result: viewSoloResult,
   cover: viewCover,
   turn: viewTurn,
+  all_set: viewAllSet,
   reveal: viewReveal,
   vote_cover: viewVoteCover,
   vote: viewVote,
@@ -58,17 +67,15 @@ export function inputLocked() {
 // ---------------------------------------------------------------------------
 function topbarHtml() {
   const isTitle = state.phase === "title";
-  const isMulti = state.setup.mode === "multi" && !isTitle && state.phase.indexOf("solo") !== 0;
   return (
     '<div class="topbar-inner">' +
       '<div class="topbar-left">' +
         (!isTitle ? '<button type="button" class="btn subtle" data-action="go-title">← タイトル</button>' : "") +
         // タイトル画面では本文の大きな題字が h1。ほかの画面ではこの小さな題字を h1 にする
         (isTitle ? '<span class="brand-mini">◆ N長1短ゲーム</span>' : '<h1 class="brand-mini">◆ N長1短ゲーム</h1>') +
-        (isMulti ? '<span class="pill">Round ' + n(state.round) + " / " + n(MAX_ROUNDS) + "</span>" : "") +
       "</div>" +
       '<div class="topbar-right">' +
-        '<button type="button" class="btn subtle" data-action="open-rules">📖 ルール</button>' +
+        '<button type="button" class="btn subtle" data-action="open-guide">🔰 遊び方</button>' +
         '<button type="button" class="sound-btn' + (SFX.enabled ? "" : " off") + '" data-action="toggle-sound" aria-pressed="' + (SFX.enabled ? "true" : "false") + '">' +
           (SFX.enabled ? "🔊 音 ON" : "🔇 音 OFF") +
         "</button>" +
@@ -78,23 +85,75 @@ function topbarHtml() {
 }
 
 function stickyBarHtml() {
-  let n0 = null, action = "", label = "";
-  if (state.phase === "solo_turn") {
-    n0 = state.solo.selectedIndices.length;
-    action = "submit-solo";
-    label = "この" + n(n0) + "枚で提出する";
-  } else if (state.phase === "turn") {
-    n0 = state.players[state.turnIndex].selectedIndices.length;
-    action = "submit-turn";
-    label = "この" + n(n0) + "枚で決定する";
+  const inner = viewActionBar();
+  return inner === null ? null : '<div class="sticky-bar-inner">' + inner + "</div>";
+}
+
+// ---------------------------------------------------------------------------
+// 3段の骨組み（body.shell）と、キーボードが開いたときの切り替え
+// ---------------------------------------------------------------------------
+const SHELL_MIN_HEIGHT = 500;     // これより低い画面では固定しない（真ん中が狭くなりすぎる）
+const KEYBOARD_RATIO = 0.75;      // 入力中に見える高さがこの割合より縮んだら、キーボードが開いたとみなす
+let fullHeight = 0;               // 入力していないときの見える高さ（キーボードが開く前の高さ）
+let fullWidth = 0;
+
+function editableFocused() {
+  const a = document.activeElement;
+  if (!a || !a.closest || !a.closest("#app")) return false;
+  return a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["button", "checkbox", "radio", "submit"].includes(a.type));
+}
+
+export function updateLayout() {
+  const root = document.body;
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  const editing = editableFocused();
+  // 画面の向き・大きさが変わったとき（入力していないとき）は、今の高さを基準にし直す
+  if (!editing || window.innerWidth !== fullWidth) { fullHeight = h; fullWidth = window.innerWidth; }
+  const keyboard = editing && h < fullHeight * KEYBOARD_RATIO;
+  const game = state.phase !== "title";
+  const shell = game && !keyboard && window.innerHeight >= SHELL_MIN_HEIGHT;
+  const was = root.classList.contains("shell");
+  root.classList.toggle("shell", shell);
+  root.classList.toggle("keyboard-open", game && keyboard);
+  if (shell && !was) window.scrollTo(0, 0);
+  updateMoreHint();
+}
+
+// 真ん中の段の下に続きがあるとき：「↓ 手札はあとN枚」など
+export function updateMoreHint() {
+  const hint = document.getElementById("more-hint");
+  const app = document.getElementById("app");
+  if (!hint || !app) return;
+  const shell = document.body.classList.contains("shell");
+  const last = app.lastElementChild;
+  const bottom = app.getBoundingClientRect().bottom - 4;
+  // 下の余白（ぼかしの分）は数えず、最後の中身が見えている所より下にはみ出しているか
+  if (!shell || !last || last.getBoundingClientRect().bottom <= bottom) { hint.hidden = true; return; }
+  const below = sel => Array.from(app.querySelectorAll(sel)).filter(el => el.getBoundingClientRect().bottom > bottom).length;
+  let text = "↓ 続きがあります";
+  if (state.phase === "solo_turn" || state.phase === "turn") {
+    const k = below(".hand-grid .card-btn");
+    if (k > 0) text = "↓ 手札はあと" + k + "枚";
+  } else if (state.phase === "vote") {
+    const k = below(".vote-pick");
+    if (k > 0) text = "↓ 回答はあと" + k + "人";
   }
-  if (n0 === null) return null;
-  return (
-    '<div class="sticky-bar-inner">' +
-      '<span class="pill">選択中：' + n(n0) + "枚</span>" +
-      '<button type="button" class="btn primary sticky-submit" data-action="' + action + '">' + label + "</button>" +
-    "</div>"
-  );
+  hint.hidden = false;
+  const pill = hint.firstElementChild;
+  if (pill && pill.textContent !== text) pill.textContent = text;
+}
+
+export function initLayout() {
+  const on = () => updateLayout();
+  window.addEventListener("resize", on);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", on);
+  // フォーカスの移り先が決まってから測る
+  document.addEventListener("focusin", () => requestAnimationFrame(on));
+  document.addEventListener("focusout", () => requestAnimationFrame(on));
+  const app = document.getElementById("app");
+  if (app) app.addEventListener("scroll", () => updateMoreHint(), { passive: true });
+  updateLayout();
 }
 
 // ---------------------------------------------------------------------------
@@ -125,6 +184,12 @@ export function render(opts = {}) {
   if (newScreen && !firstRender) cancelScreenTimers();
 
   if (topbar) topbar.innerHTML = topbarHtml();
+  const top = document.getElementById("game-top");
+  if (top) {
+    const html = viewGameTop();
+    top.hidden = html === null;
+    top.innerHTML = html ? '<div class="fixed-top-inner">' + html + "</div>" : "";
+  }
   if (bar) {
     const html = stickyBarHtml();
     bar.hidden = html === null;
@@ -137,13 +202,18 @@ export function render(opts = {}) {
   // デッキ編集を開いていれば、その中身も今の状態に合わせる
   const deck = document.getElementById("deck-modal");
   if (deck && deck.open) renderDeckBody();
+  const guide = document.getElementById("guide-modal");
+  if (guide && guide.open) renderGuideBody();
 
   afterRender();
+  updateLayout();
 
   if (newScreen) {
     if (firstRender) return;
     state.ui.inputLockUntil = performance.now() + INPUT_LOCK_MS;
     window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+    app.scrollTop = 0;
+    updateMoreHint();
     focusScreenHeading();
   } else if (opts.focus) {
     if (!focusByKey(opts.focus)) focusScreenHeading();
@@ -173,6 +243,15 @@ export function renderDeckBody(opts = {}) {
   if (key && focusByKey(key, body) && sel && !opts.focus) {
     try { document.activeElement.setSelectionRange(sel[0], sel[1]); } catch (e) { /* noop */ }
   }
+}
+
+// 遊び方ガイドの中身だけを描き直す（ページを送ったら、送るボタンにフォーカスを置き直す）
+export function renderGuideBody(opts = {}) {
+  const body = document.getElementById("guide-modal-body");
+  if (!body) return;
+  const key = opts.focus || (body.contains(document.activeElement) ? focusKey(document.activeElement) : null);
+  body.innerHTML = viewGuideBody();
+  if (key && !focusByKey(key, body)) focusByKey('[data-action="guide-next"]', body) || focusByKey('[data-action="close-dialog"]', body);
 }
 
 // 描いた後に DOM を触るもの

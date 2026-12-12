@@ -1,28 +1,21 @@
 // N長1短ゲーム（1台で遊ぶ版）: ソロモードの画面（手札を選ぶ・結果とシェア）。
+// テーマ・短所は上の固定の段、ボタンは下の固定の段（views/frame.js）。ここは真ん中（スクロールする段）だけ。
 import { esc } from "../shared/text.js";
 import { state, COMMENT_MAX_LEN, HAND_SIZE } from "../state.js";
 import { soloThemeTag, anyContradiction } from "../rules.js";
-import { n, screenHeading, viewPositionBanner, viewFlaws, viewHand, viewHandBar, viewJokerPanel, viewChips } from "./parts.js";
+import { n, screenHeading, themeAs, viewHand, viewHandBar, viewHint, viewJokerPanel, viewChips } from "./parts.js";
 
-function soloFlaws(revealAction) {
-  const s = state.solo;
-  return viewFlaws({
-    visible: s.visibleFlaw,
-    hidden: s.hiddenFlaw,
-    revealed: s.hiddenRevealed,
-    revealing: s.revealing,
-    revealAction,
-    waitNote: "提出後にめくることができます"
-  });
+export function pickHintHtml(pos, { solo = false } = {}) {
+  return "「" + esc(themeAs(pos)) + "」許せる長所をタップ →「" + (solo ? "提出" : "決定") + "」。<b>少ない枚数ほど強い</b>" +
+    (solo ? "（ソロは1回きり。結果は画像で𝕏にシェアできます）。" : "（10枚を3回戦で使う）。");
 }
 
 export function viewSoloTurn() {
   const s = state.solo;
   const hasJoker = s.selectedIndices.some(i => s.hand[i].isJoker);
   return (
-    viewPositionBanner(s.position) +
-    soloFlaws(null) +
-    viewHandBar(screenHeading("手札" + n(HAND_SIZE) + "枚から相殺できる長所を選択", { cls: "panel-bar-title" }), s.selectedIndices.length) +
+    viewHint("pick", pickHintHtml(s.position, { solo: true })) +
+    viewHandBar(screenHeading("手札" + n(HAND_SIZE) + "枚から相殺できる長所を選択", { cls: "panel-bar-title" })) +
     viewHand(s.hand, s.selectedIndices, s.visibleFlaw, "toggle-card") +
     (hasJoker ? viewJokerPanel("solo-joker-input", s.jokerText) : "")
   );
@@ -32,9 +25,6 @@ export function viewSoloResult() {
   const s = state.solo;
   const hasPostContra = s.hiddenFlaw && s.hiddenRevealed && anyContradiction(s.selectedCards, [s.hiddenFlaw]);
   return (
-    viewPositionBanner(s.position) +
-    soloFlaws("reveal") +
-
     '<div class="panel panel-ivory">' +
       '<div class="result-head">' +
         screenHeading("出した長所（" + n(s.selectedCards.length) + "枚）", { cls: "panel-bar-title" }) +
@@ -65,11 +55,6 @@ export function viewSoloResult() {
         '<summary class="muted">投稿テキストを確認</summary>' +
         '<pre id="solo-text-preview"></pre>' +
       "</details>" +
-    "</div>" +
-
-    '<div class="btn-grid">' +
-      '<button type="button" class="btn primary" data-action="start-solo">別のお題で遊ぶ</button>' +
-      '<button type="button" class="btn" data-action="go-title">タイトルに戻る</button>' +
     "</div>"
   );
 }

@@ -3,13 +3,19 @@ import { POSITIONS } from "./shared/cards.js";
 import { cleanText } from "./shared/text.js";
 import { activeCards } from "./shared/deckcode.js";
 import { state, newVoting, deckCounts, humanCount, multiInProgress, HAND_SIZE, MAX_ROUNDS, NAME_MAX_LEN } from "./state.js";
-import { shuffle, strengthCard, jokerCard, cardBlocked, deckShortage, defaultPlayerName, isDefaultName, countVotes, tieBreakByCardCount, multiShareText } from "./rules.js";
+import {
+  shuffle, strengthCard, jokerCard, deckShortage, defaultPlayerName, isDefaultName, countVotes, tieBreakByCardCount, multiShareText,
+  voteCandidates
+} from "./rules.js";
+import { turnLimit, usableCount } from "./views/parts.js";
 import { cpuMove, cpuVote } from "./cpu.js";
 import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
 import { render, showScreen, screenTimeout } from "./render.js";
 import { showToast, announce, copyText, confirmDialog } from "./ui.js";
 import { toggleCard, checkSubmission, selectedCards } from "./solo.js";
+import { playCutins, closeCutins } from "./cutin.js";
+import { themeCutin, roundCutin } from "./views/cutin.js";
 
 // タイトル画面：人間 / CPU の切り替え（既定の名前のままなら、新しい役の既定の名前にする。手で付けた名前は残す）
 export function togglePlayerRole(i) {
@@ -53,6 +59,7 @@ export function startMultiGame() {
 }
 
 function setupRound() {
+  state.ui.handoffDone = "";
   state.players.forEach(p => {
     p.selectedIndices = [];
     p.jokerText = "";
@@ -66,6 +73,11 @@ function setupRound() {
   };
   state.voting = newVoting();
   advanceTurn(0);
+  // 回戦の始めのカットイン（第1回戦はテーマのカットインに続けて）。後ろの画面（交代のカバー・手札）は出来上がっている
+  const items = [roundCutin(state.round, state.position, state.flaws.visible)];
+  if (state.round === 1) items.unshift(themeCutin(state.position));
+  // 端末を渡す画面（「端末を 〇〇 さんに渡してください」）とは重ねない：その画面の上では、カットインの地を塗りつぶす
+  playCutins(items, null, { solid: state.phase === "cover" });
 }
 
 // 出したカードを手札から抜く
@@ -92,7 +104,33 @@ function advanceTurn(idx) {
     });
     commit(p, move.indices, move.jokerText);
   }
+  // 人間が2人以上なら、端末をみんなが見える所に置いてもらってから、全員の回答を開く
+  if (humanCount() >= 2) {
+    state.ui.allSetNext = "reveal";
+    showScreen("all_set");
+  } else {
+    showReveal();
+  }
+}
+
+// 全員の回答を開く。JOKER を含む回答があれば、ここで初めて JOKER の音ときらきらを出す（選んだときは周りにバレないように普通の音）
+function showReveal() {
   showScreen("reveal");
+  if (!state.players.some(p => p.selected.some(c => c.isJoker))) return;
+  screenTimeout(() => {
+    SFX.joker();
+    const chip = document.querySelector("#app .chip.joker");
+    const r = chip ? chip.getBoundingClientRect() : null;
+    FX.sparkleJoker(r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
+  }, 350);
+}
+
+// 「全員出しました／全員投票しました。端末をみんなが見える所に置いてください」の次へ
+export function allSetNext() {
+  if (state.phase !== "all_set") return;
+  SFX.select();
+  if (state.ui.allSetNext === "tally") tallyVotes();
+  else showReveal();
 }
 
 export function showHand() {
@@ -101,14 +139,24 @@ export function showHand() {
 }
 
 export function toggleMultiCard(idx) {
-  toggleCard(state.players[state.turnIndex], idx, state.flaws.visible);
+  const lim = turnLimit();
+  toggleCard(state.players[state.turnIndex], idx, state.flaws.visible, { quiet: true, max: lim.max, maxText: lim.text });
 }
 
 export function submitMultiTurn() {
   const p = state.players[state.turnIndex];
-  const usable = p.hand.filter(c => !cardBlocked(c, [state.flaws.visible])).length;
-  if (!checkSubmission(p, { requireOne: usable > 0 })) return;
+  const usable = usableCount(p);
+  const lim = turnLimit(p);
+  if (p.selectedIndices.length > lim.max) {
+    SFX.buzzer();
+    showToast(lim.text);
+    return;
+  }
+  // 出せるカードが無ければパス（0枚で出す）
+  if (usable === 0) p.selectedIndices = [];
+  if (!checkSubmission(p, { requireOne: usable > 0, quiet: true })) return;
   commit(p, p.selectedIndices, p.jokerText);
+  state.ui.handoffDone = "決定しました";
   advanceTurn(state.turnIndex + 1);
 }
 
@@ -137,7 +185,14 @@ export function startVoting(candidates, isRunoff) {
     return;
   }
   SFX.select();
-  state.voting = newVoting(candidates || state.players.map((_, i) => i), !!isRunoff);
+  const cands = candidates || voteCandidates(state.players);
+  state.voting = newVoting(cands, !!isRunoff);
+  state.ui.handoffDone = "";
+  // パスした人は候補から外す。候補が0人ならこの回は引き分け、1人ならその人の勝ち（投票は飛ばす）
+  if (!isRunoff && cands.length <= 1) {
+    resolveWithoutVote(cands);
+    return;
+  }
   advanceVoter(0);
 }
 
@@ -151,6 +206,7 @@ function advanceVoter(idx) {
     const voter = state.players[idx];
     v.voterIndex = idx;
     if (!voter.isAI) {
+      state.ui.voteSel = null;
       showScreen(humanCount() >= 2 ? "vote_cover" : "vote");
       return;
     }
@@ -158,12 +214,32 @@ function advanceVoter(idx) {
     const target = cpuVote({ players: state.players, candidates: v.candidates, activeFlaws });
     v.votes.push({ voterIdx: idx, voterName: voter.name, targetIdx: target });
   }
-  tallyVotes();
+  if (humanCount() >= 2) {
+    state.ui.allSetNext = "tally";
+    showScreen("all_set");
+  } else {
+    tallyVotes();
+  }
 }
 
 export function showVote() {
   SFX.select();
   showScreen("vote");
+}
+
+// 投票の画面：回答のカードをタップして選ぶ（もう一度押しても選んだまま）
+export function pickVote(idx) {
+  if (state.phase !== "vote" || !state.voting.candidates.includes(idx)) return;
+  if (state.ui.voteSel !== idx) SFX.select();
+  state.ui.voteSel = idx;
+  render();
+}
+
+// 下の固定のボタン：選んだ回答に投票する
+export function castSelectedVote() {
+  const sel = state.ui.voteSel;
+  if (sel === null) return;
+  castVote(sel);
 }
 
 export function castVote(targetIdx) {
@@ -172,7 +248,26 @@ export function castVote(targetIdx) {
   const voter = state.players[v.voterIndex];
   SFX.vote();
   v.votes.push({ voterIdx: v.voterIndex, voterName: voter.name, targetIdx });
+  state.ui.handoffDone = "投票しました";
   advanceVoter(v.voterIndex + 1);
+}
+
+function resolveWithoutVote(cands) {
+  const v = state.voting;
+  v.resolved = true;
+  v.noVote = true;
+  if (cands.length === 1) {
+    const w = cands[0];
+    state.players[w].score += 1;
+    v.winnerIdx = w;
+    v.summary = "👑 " + state.players[w].name + " の勝利！（ほかの人はパスのため投票なし・+1pt）";
+    SFX.roundWin();
+    FX.confetti(70);
+  } else {
+    v.summary = "全員パス（出せるカードなし）のため、この回は引き分け（0pt）";
+    SFX.gong();
+  }
+  showScreen("tally");
 }
 
 function tallyVotes() {
@@ -247,5 +342,6 @@ export async function returnToTitle() {
     if (!ok || seq !== state.ui.screenSeq) return;
   }
   SFX.deselect();
+  closeCutins({ silent: true });
   showScreen("title");
 }

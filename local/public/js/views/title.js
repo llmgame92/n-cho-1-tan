@@ -31,11 +31,24 @@ export function viewTitle() {
       '<p class="hero-sub">指定されたポジションで、強烈な「短所」を手札の「長所」で相殺せよ。<br>より少ない枚数で「これなら許せる」と思わせた人の勝ち。</p>' +
       '<p class="hero-sub hero-meta">v0.0.1｜非公式ファンメイド版｜原案：たむらかえさん（<a class="link-inherit" href="' + SOURCE_VIDEO_URL + '" target="_blank" rel="noopener noreferrer">どんじゃす #16</a>）｜プログラムは生成AIを使って作成しました｜<a class="link-inherit" href="' + TERMS_URL + '" target="_blank" rel="noopener">免責事項</a></p>' +
       '<div class="hero-actions">' +
-        '<button type="button" class="btn subtle" data-action="open-rules">📖 ルール説明</button>' +
+        '<button type="button" class="btn subtle" data-action="open-rules">📖 くわしいルール</button>' +
         '<a class="btn primary" href="' + ONLINE_URL + '">🌐 オンライン対戦（N長1短 online）</a>' +
         '<button type="button" class="btn subtle" data-action="open-deck">🃏 デッキ編集（短所' + n(deckCounts().flaws) + "・長所" + n(deckCounts().strengths) + "）</button>" +
       "</div>" +
     "</div>" +
+
+    // はじめての人の入口（遊び方ガイドを開く）と、3つの流れの要約
+    '<section class="guide-entry-wrap" aria-label="はじめての人へ">' +
+      '<button type="button" class="guide-entry" data-action="open-guide">' +
+        '<span class="ge-icon" aria-hidden="true">🔰</span>' +
+        '<span>はじめての人へ　30秒で分かる遊び方<span class="ge-sub">お題 → 長所を選ぶ → みんなで投票、の3ステップ</span></span>' +
+      "</button>" +
+      '<ol class="steps-mini">' +
+        "<li><b>1</b>テーマと短所が出る</li>" +
+        "<li><b>2</b>許せる長所を選ぶ<br>（少ないほど強い）</li>" +
+        "<li><b>3</b>一番許せる人に投票</li>" +
+      "</ol>" +
+    "</section>" +
 
     '<div class="panel">' +
       segGroup("label-mode", "モード選択", [
@@ -53,7 +66,7 @@ export function viewTitle() {
       (s.mode === "solo"
         ? '<div class="setting-group">' +
             '<div class="muted info-box">' +
-              "遊ぶたびにランダムなポジション・短所・手札10枚が配られます。結果を画像付きで𝕏にシェアし、同じ条件のプレイヤーといいね数で勝負できます。" +
+              "遊ぶたびにランダムなテーマ（ポジション）・短所・手札10枚が配られます。1回きりで、結果を画像付きで𝕏にシェアし、同じ条件のプレイヤーといいね数で勝負できます。" +
             "</div>" +
           "</div>"
         : segGroup("label-count", "参加人数", [2, 3, 4].map(k => ({ action: "set-count", value: String(k), label: k + "人", active: s.playerCount === k })), { row: true }) +
@@ -71,7 +84,7 @@ export function viewTitle() {
           "</div>") +
 
       '<button type="button" class="btn primary block start-btn" data-action="' + (s.mode === "solo" ? "start-solo" : "start-multi") + '">' +
-        (s.mode === "solo" ? "ソロモードをはじめる" : "対戦をはじめる（3回戦）") +
+        (s.mode === "solo" ? "ソロモードをはじめる" : "対戦をはじめる（全3回戦）") +
       "</button>" +
     "</div>"
   );

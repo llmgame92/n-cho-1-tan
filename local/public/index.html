@@ -13,11 +13,16 @@
   <canvas id="fx-canvas" aria-hidden="true"></canvas>
   <div id="fx-flash" class="fx-flash" aria-hidden="true"></div>
   <header id="topbar" class="topbar"></header>
-  <main id="app" class="container">
+  <!-- 対戦中・ソロの画面の上の固定の段（回戦の帯・テーマつきの短所） -->
+  <section id="game-top" class="fixed-top" aria-label="回戦とお題" hidden></section>
+  <main id="app" class="container scroll">
     <noscript><p class="panel">このゲームは JavaScript を使います。ブラウザの設定で JavaScript を有効にしてから、もう一度開いてください。</p></noscript>
     <p class="loading">読み込んでいます…（表示が変わらないときは、新しいブラウザでお試しください）</p>
   </main>
-  <div id="sticky-bar" class="sticky-bar" role="region" aria-label="選んだカードの提出" hidden></div>
+  <div id="more-hint" class="more-fade" aria-hidden="true" hidden><span class="more"></span></div>
+  <div id="sticky-bar" class="sticky-bar action-bar" role="region" aria-label="この画面の操作" hidden></div>
+  <!-- テーマ・回戦のカットイン（文は読み上げ用の role="status" の欄に流すので、ここは読み上げない） -->
+  <div id="cutin" class="cutin" aria-hidden="true" hidden></div>
   <div id="toast" class="toast" aria-hidden="true"></div>
   <div class="sr-only sr-status" role="status" aria-live="polite"></div>
 
@@ -31,16 +36,35 @@
     <div class="sr-only sr-status" role="status" aria-live="polite"></div>
   </dialog>
 
-  <!-- ルール説明 -->
+  <!-- 遊び方ガイド（紙芝居。初めて開いた人には自動で1回） -->
+  <dialog id="guide-modal" class="modal" aria-labelledby="guide-modal-title">
+    <div class="guide-wrap">
+      <div class="guide-card">
+        <div class="guide-head">
+          <h2 id="guide-modal-title" class="guide-heading">🔰 遊び方ガイド</h2>
+          <button type="button" class="x" data-action="close-dialog" aria-label="ガイドを閉じる">×</button>
+        </div>
+        <div id="guide-modal-body"></div>
+      </div>
+      <p class="hint-line">1：テーマと短所　2：長所を選ぶ　3：投票（全3回戦）　4：ソロ・デッキ編集</p>
+    </div>
+    <div class="toast" aria-hidden="true"></div>
+    <div class="sr-only sr-status" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <!-- ルール説明（遊び方ガイドの最後と、タイトルの「くわしいルール」から開く） -->
   <dialog id="rule-modal" class="modal" aria-labelledby="rule-modal-title">
     <div class="modal-box">
-      <h2 id="rule-modal-title" class="modal-title">◆ N長1短ゲームの遊び方</h2>
+      <h2 id="rule-modal-title" class="modal-title">◆ N長1短ゲームのくわしいルール</h2>
 
       <h3 class="rule-section-title">基本ルール</h3>
       <ul>
-        <li><strong>目的：</strong>指定された<strong>ポジション</strong>（採用面接・友達・恋人など）において、強烈な<strong>短所</strong>を持つ人物に手札の<strong>長所</strong>を足し、「これなら許せる」と思わせるゲームです。</li>
-        <li><strong>少ない枚数ほど強い：</strong>長所は1枚以上何枚でも出せますが、手札10枚を3回戦でやりくりします。少ない枚数で納得させられるほど有利です。</li>
+        <li><strong>目的：</strong>指定された<strong>テーマ（ポジション）</strong>（採用面接・友達・恋人など）において、強烈な<strong>短所</strong>を持つ人物に手札の<strong>長所</strong>を足し、「これなら許せる」と思わせるゲームです。</li>
+        <li><strong>少ない枚数ほど強い：</strong>長所は1枚以上出します。対戦では手札10枚を3回戦でやりくりします。少ない枚数で納得させられるほど有利です。</li>
+        <li><strong>出せる枚数の上限（対戦）：</strong>残りの回戦に1枚ずつは残すため、1回に出せるのは「手札の枚数 −（残りの回戦の数 − 1）」枚までです（例：第1回戦・手札10枚なら8枚まで。最終回戦は手札すべて）。画面に「あと○回戦あるので、今回は○枚まで」と出ます。ソロは1回きりなので上限はありません。</li>
+        <li><strong>パス（対戦）：</strong>短所と矛盾して出せるカードが1枚も無い人は「パス（出せるカードなし）」になります。パスした人は投票の候補に入りませんが、投票はできます。候補が1人ならその人の勝ち、0人ならその回は引き分けです。</li>
         <li><strong>矛盾NGルール：</strong>短所と完全に矛盾する長所（例：「キレやすい」×「絶対に怒らない」）は選択できません。</li>
+        <li><strong>ソロと対戦：</strong>ソロモードは1人で1回だけ答え、結果を画像にして𝕏でシェアします。対戦モードは2〜4人（CPU も入れられます）で1台を順に回し、3回戦の合計点で競います。人間が2人以上いるときは、手札を見られないように、交代のたびに「〇〇 の番です」の画面をはさみます。</li>
       </ul>
 
       <h3 class="rule-section-title">追加ルール・勝敗</h3>
@@ -48,7 +72,7 @@
         <li><strong>N長2短（ブラックジャック）：</strong>表向きの短所に加えて「裏向きの短所」が1枚伏せられます。全員が長所を出し終えた後にめくられるため、予想外の短所にも耐えられる見極めがカギになります。</li>
         <li><strong>デッキ編集：</strong>タイトル画面の「デッキ編集」で、短所・長所のカードを追加したり外したりできます。編集した内容はこのブラウザにだけ保存されます。「このデッキを共有」で URL を作ると、ほかの人やオンライン版の部屋で同じデッキを使えます。</li>
         <li><strong>ジョーカー：</strong>自由記述の長所カードです。切り札アイデアのランダム召喚も使えます。</li>
-        <li><strong>勝敗（対戦モード）：</strong>全員（人間・CPU）が一番納得した回答に1票ずつ投票する多数決で決まります。自分の回答にも投票できます。同票時は「決選投票」または「原作ルール通り少ない枚数を勝者にする」を選べます。</li>
+        <li><strong>勝敗（対戦モード）：</strong>対戦は<strong>全3回戦</strong>です。各回戦は、全員（人間・CPU）が一番納得した回答に1票ずつ投票する多数決で勝った人に1点。3回戦の合計点で優勝が決まります。自分の回答にも投票できます。同票時は「決選投票」または「原作ルール通り少ない枚数を勝者にする」を選べます。</li>
       </ul>
 
       <div class="creator-callout">

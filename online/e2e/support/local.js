@@ -4,9 +4,49 @@ import { expect } from "./test.js";
 
 export const localTitle = page => page.getByRole("heading", { name: "N長1短ゲーム", exact: true });
 
-export async function openLocalTitle(page, path = "/") {
+// 遊び方ガイド（初めて開いた人には自動で1回出る）
+export const guideDialog = page => page.getByRole("dialog", { name: "🔰 遊び方ガイド" });
+
+// タイトルを開く。既定では「ガイドはもう見た」状態で開く（ガイドそのものを確かめる試験は guide: true）。
+// 「見た」の記録は、ガイドを閉じたときに 1台版が localStorage の n1tan.guide.v1 に残すものと同じ
+const skipGuideInstalled = new WeakSet();
+export async function openLocalTitle(page, path = "/", { guide = false } = {}) {
+  if (!guide && !skipGuideInstalled.has(page)) {
+    skipGuideInstalled.add(page);
+    await page.addInitScript(() => {
+      try { if (!localStorage.getItem("n1tan.guide.v1")) localStorage.setItem("n1tan.guide.v1", "seen"); } catch (e) { /* noop */ }
+    });
+  }
   await page.goto(path);
   await expect(localTitle(page)).toBeVisible();
+}
+
+// テーマ・回戦のカットイン（「タップで閉じる」）。出ていれば、消えるまでタップする
+export const cutin = page => page.getByText("タップで閉じる", { exact: true });
+export async function closeCutin(page) {
+  const c = cutin(page);
+  await expect(async () => {
+    if (await c.isVisible()) await c.click({ timeout: 2_000, force: true }).catch(() => {});
+    await expect(c).toBeHidden({ timeout: 500 });
+  }).toPass({ timeout: 10_000, intervals: [100, 200, 300] });
+}
+
+// 上の固定の段の「第N回戦／全3回戦」
+export const roundNow = page => page.getByText(/^第\d回戦／全3回戦$/);
+export async function currentRound(page) {
+  return Number((/第(\d)回戦/.exec(await roundNow(page).textContent()) || [])[1] || 0);
+}
+
+// ボタンが、スクロールせずに見える場所（画面の中）にあるか
+export async function expectInViewport(page, locator) {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  const vp = page.viewportSize();
+  expect(box, "ボタンの位置が取れない").not.toBeNull();
+  expect(box.y, "ボタンが画面の上にはみ出している").toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height, "ボタンが画面の下にはみ出している（スクロールしないと見えない）").toBeLessThanOrEqual(vp.height + 0.5);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
 }
 
 // タイトルの「🃏 デッキ編集（短所N・長所M）」
@@ -65,15 +105,18 @@ export async function playLocalMultiToFinal(page, { jokerRound = 1, onScreen, ma
   const btn = name => page.getByRole("button", { name });
   const t = {
     final: page.getByText(/👑 総合優勝：/),
-    cover: btn("タップして手札を表示"),
+    cutin: cutin(page),
+    cover: btn(/^.+ です。手札を見る$/),
+    allSet: btn(/^(全員の回答を見る（このあと投票）|開票する)$/),
     submit: btn(/^この\d+枚で決定する$/),
     reveal: btn("🃏 2つ目の短所をめくる").first(),
     toVote: btn("全員で多数決投票へ進む"),
-    voteCover: btn("タップして投票画面を開く"),
-    vote: btn(/に投票する$/).first(),
+    voteCover: btn(/^.+ です。投票する$/),
+    pick: page.getByRole("radio").first(),
+    vote: btn(/に投票する$/),
     runoff: btn("決選投票を行う"),
     byCount: btn("原作ルール通り少ない枚数を勝者にする"),
-    next: btn(/^(第\d回戦へ進む|最終結果を見る)$/)
+    next: btn(/^(第\d回戦へ進む（残り\d回戦）|最終結果を見る)$/)
   };
   const any = Object.values(t).reduce((a, b) => a.or(b)).first();
   // 押すと画面が切り替わって、そのボタンが消える。切り替わった直後で押しても何も起きなかったときは押し直す
@@ -83,9 +126,12 @@ export async function playLocalMultiToFinal(page, { jokerRound = 1, onScreen, ma
   for (let step = 0; step < maxSteps; step++) {
     await expect(any).toBeVisible();
     if (await t.final.isVisible()) { if (onScreen) await onScreen("final", page); return { jokers }; }
-    if (await t.cover.isVisible()) { await press(t.cover); continue; }
+    // カットインは画面全体を覆うので、先に閉じる（出ている間は後ろのボタンが押せない）
+    if (await t.cutin.isVisible()) { if (onScreen) await onScreen("cutin", page); await closeCutin(page); continue; }
+    if (await t.cover.isVisible()) { if (onScreen) await onScreen("cover", page); await press(t.cover); continue; }
     if (await t.submit.isVisible()) {
-      const round = Number((/Round (\d)/.exec(await page.getByText(/^Round \d \/ 3$/).textContent()) || [])[1] || 0);
+      if (onScreen) await onScreen("turn", page);
+      const round = await currentRound(page);
       if (round === jokerRound && await jokerCard(page).count()) {
         jokers++;
         await selectHandCard(jokerCard(page));
@@ -104,8 +150,15 @@ export async function playLocalMultiToFinal(page, { jokerRound = 1, onScreen, ma
       await expect(t.toVote).toBeVisible();
       continue;
     }
-    if (await t.voteCover.isVisible()) { await press(t.voteCover); continue; }
-    if (await t.vote.isVisible()) { await press(t.vote); continue; }
+    if (await t.voteCover.isVisible()) { if (onScreen) await onScreen("voteCover", page); await press(t.voteCover); continue; }
+    if (await t.allSet.isVisible()) { if (onScreen) await onScreen("allSet", page); await press(t.allSet); continue; }
+    // 投票：回答のカードをタップして選び、下の固定のボタンで投票する
+    if (await t.pick.isVisible()) {
+      if (onScreen) await onScreen("vote", page);
+      await clickUntil(t.pick, async () => (await t.pick.getAttribute("aria-checked")) === "true");
+      await press(t.vote);
+      continue;
+    }
     if (await t.runoff.isVisible()) {
       // 同票：1度は決選投票、それでも決まらなければ原作ルール（少ない枚数）で
       if (!usedRunoff) { usedRunoff = true; await press(t.runoff); } else { await press(t.byCount); }

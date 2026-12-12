@@ -47,11 +47,12 @@ export const FX = {
     setTimeout(() => document.body.classList.remove("screen-shake"), 480);
   },
 
-  sparkleJoker() {
+  // at：{ x, y }（画面の座標）を渡すと、その場所から光の粒を出す（対戦の開票で JOKER を含む回答のカード）
+  sparkleJoker(at) {
     this.flash("gold");
     if (!this.ctx || reducedMotion()) return;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight * 0.45;
+    const cx = at ? at.x : window.innerWidth / 2;
+    const cy = at ? at.y : window.innerHeight * 0.45;
     const colors = ["#f3dc8f", "#d4af37", "#ffffff", "#f472b6", "#38bdf8", "#a78bfa"];
     for (let i = 0; i < 64; i++) {
       const angle = Math.random() * Math.PI * 2;
