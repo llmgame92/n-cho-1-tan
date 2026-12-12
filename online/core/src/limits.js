@@ -83,7 +83,3 @@ export const INBOX_PER_IP_PER_HOUR = 5;          // 1つの IP アドレスか�
 export const CONTACT_MESSAGE_MAX_LEN = 2000;     // お問い合わせの本文（文字数）
 export const CONTACT_REPLY_MAX_LEN = 200;        // お問い合わせの返信先（文字数）
 export const CONTACT_BODY_MAX_BYTES = 16 * 1024; // お問い合わせの要求の本文の大きさ（バイト）。超えたら 413
-
-// 移行中だけの別名（room.js・matchmaker.js が timingFrom() に移ったら消す）
-export const HELLO_TIMEOUT_MS = TIMING.helloTimeoutMs;
-export const IDLE_CLOSE_MS = TIMING.idleCloseMs;
