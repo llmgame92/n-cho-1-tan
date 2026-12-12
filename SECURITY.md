@@ -21,9 +21,11 @@
 
 ### 保存するデータ
 
-- localStorage を読み書きするのは `js/storage.js` だけで、キーは次の2つです。
+- localStorage を読み書きするのは `js/storage.js` だけで、キーは次の4つです。
   - `n1tan.deck.v1`：デッキ編集の内容（追加したカードの文と、外した初期カードの文）の JSON
   - `n1tan.sound.v1`：音の ON/OFF（`"on"` か `"off"`）
+  - `n1tan.guide.v1`：遊び方ガイドを見たか（`"seen"` だけ。読めないときは「見た」として扱い、自動では開かない）
+  - `n1tan.hints.v1`：初回だけのヒントを見たか（`{"pick":true,"vote":true}` の形の JSON。決まった名前だけを読む）
 - 読むときは、JSON として読めないものは「読み込めなかった」として初期のデッキで遊び（保存し直すまで中身は消しません）、読めたものも `shared/deckcode.js` の `normalizeDeckEdit()` で決まりどおりの形に直します（文字列と数だけを取り出し、`cleanText()` で掃除して1枚40文字まで・追加は200枚まで・重複を除く・初期カードと同じ文は「外さない」扱い）。
 - Cookie・sessionStorage・IndexedDB は使っていません。
 
