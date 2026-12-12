@@ -1,13 +1,14 @@
-// N長1短 online の画面: 画面の部品（ポジション・短所・点数・カードのチップ・残り時間など）。
+// N長1短 online の画面: 画面の部品（回戦の帯・テーマの札・短所・点数・カードのチップ・残り時間・ヒントなど）。
 // サーバーから届いた文字は esc()、数字は Number() を通してから HTML に入れる。
 
 import { esc } from "../util.js";
-import { S, secondsLeft } from "../state.js";
+import { S } from "../state.js";
 
 export function timerHtml(deadline, label) {
   if (!deadline) return "";
   const d = Number(deadline) || 0;
-  return '<span class="pill timer-pill" data-deadline="' + d + '">' + esc(label || "残り") + ' <strong class="timer-num">' + secondsLeft(d) + '</strong>秒</span>';
+  // 数字は render.js の tickTimers() が入れる（描き直しのたびに HTML が変わらないように。上の固定の段は HTML が同じなら作り直さない）
+  return '<span class="pill timer-pill" data-deadline="' + d + '">' + esc(label || "残り") + ' <strong class="timer-num"></strong>秒</span>';
 }
 
 export function playerBadges(p, v) {
@@ -42,18 +43,42 @@ export function segBtn(enabled, active, setting, value, label) {
     (enabled ? ' data-action="set-setting" data-setting="' + esc(setting) + '" data-value="' + esc(value) + '"' + busyAttr("settings") : ' disabled') + '>' + esc(label) + '</button>';
 }
 
-export function positionBanner(pos) {
+// テーマ（ポジション）の札。短所のカードの中に付けて、選ぶ基準として見せ続ける
+export function themeChip(pos) {
   if (!pos) return "";
+  return '<span class="theme-chip"><span aria-hidden="true">' + esc(pos.icon) + '</span> テーマ：' + esc(pos.name) + '</span>';
+}
+
+// 上の固定の段の「第N回戦／全3回戦」と3つの目盛り（済んだ回・今の回・残り）、いまの段と残り秒数
+export function roundStrip(v, phase, timer) {
+  const round = Number(v.round) || 0;
+  const max = Number(v.maxRounds) || 3;
+  let dots = "";
+  for (let i = 1; i <= max; i++) dots += '<i class="' + (i < round || v.status === "final" ? 'done' : i === round ? 'on' : '') + '"></i>';
+  const title = v.status === "final"
+    ? '<p class="round-now">最終結果<small>／全' + max + '回戦</small></p>'
+    : '<p class="round-now">第' + round + '回戦<small>／全' + max + '回戦</small></p>';
   return (
-    '<section class="position-banner ' + esc(pos.cls) + '" aria-label="ポジション">' +
-      '<div class="position-icon">' + esc(pos.icon) + '</div>' +
-      '<div class="position-body">' +
-        '<div class="position-kicker">POSITION / 許容ライン</div>' +
-        '<div class="position-name">' + esc(pos.name) + '</div>' +
-        '<div class="position-sub">' + esc(pos.desc) + '</div>' +
-      '</div>' +
-    '</section>'
+    '<div class="round-strip">' +
+      '<div class="round-main">' + title + (phase ? '<p class="phase-name">' + esc(phase) + '</p>' : '') + '</div>' +
+      '<div class="round-side"><div class="round-dots" aria-hidden="true">' + dots + '</div>' + (timer || '') + '</div>' +
+    '</div>'
   );
+}
+
+// 真ん中の段の先頭に出す「初回だけのヒント」。× で消える（actions.js の closeHint）
+export function coachHtml(kind, html) {
+  return (
+    '<div class="coach">' +
+      '<button type="button" class="x" data-action="close-hint" data-kind="' + esc(kind) + '" aria-label="ヒントを閉じる">×</button>' +
+      html +
+    '</div>'
+  );
+}
+
+// 下の固定の段：提出した後の表示（押せない）
+export function barStatus(text) {
+  return '<p class="bar-status">' + esc(text) + '</p>';
 }
 
 // 送った操作の結果を待っているあいだは押しても何もしない（二度押しを防ぐのは actions.js の sendOnce）。
@@ -68,21 +93,27 @@ export function screenH1(text, visible) {
 
 export function byTag(by) { return by ? '<span class="by-tag">✍️ ' + esc(by) + ' 作</span>' : ''; }
 
-export function flawsHtml(v) {
+// 短所のカード。上の固定の段では小さい形（flaw-compact）にし、テーマの札を付ける（withTheme）。
+// N長2短の2枚目：めくられた（投票の段階になった）直後の FLIP_MS のあいだは、裏から表へ回る動き（flip-reveal。online.css）を付けて描く。
+//   以前は「裏向きで描いて、次の描画で flipped を足す」形だったが、すぐに次の state が届いて描き直されると、
+//   動きの途中の要素が捨てられて、めくる動きが見えなかった。いまは、その間に何度描き直しても同じ HTML になるようにして、
+//   上の固定の段（render.js）は HTML が変わらないかぎり作り直さないので、動きが最後まで見える
+export const FLIP_MS = 900;
+export function flawsHtml(v, withTheme) {
   const bj = v.settings.rule === "blackjack";
-  // 2枚目の短所：はじめて表になった描画では裏向きのまま描き、render.js の revealFlip() が flipped を付けてめくる
   const open = !!v.flaws.hidden;
-  const flipNow = open && S.flipShown !== v.round;
+  const revealing = open && S.flipRound === v.round && Date.now() < S.flipUntil;
   return (
     '<div class="flaw-grid">' +
-      '<div class="flaw-card">' +
+      '<div class="flaw-card' + (withTheme ? ' flaw-compact' : '') + '">' +
+        (withTheme ? themeChip(v.position) : '') +
         '<div class="flaw-kicker">短所 ' + (bj ? '①' : '') + '</div>' +
         '<div class="flaw-text">' + esc(v.flaws.visible) + '</div>' + byTag(v.flaws.visibleBy) +
       '</div>' +
       (bj ? (
         '<div class="flip-wrap">' +
-          '<div class="flip-inner' + (open && !flipNow ? ' flipped' : '') + '"' + (flipNow ? ' data-flip-pending="1"' : '') + '>' +
-            '<div class="flip-face flip-front">' +
+          '<div class="flip-inner' + (open ? ' flipped' : '') + (revealing ? ' flip-reveal' : '') + '">' +
+            '<div class="flip-face flip-front"' + (open ? ' aria-hidden="true"' : '') + '>' +
               '<div class="flip-front-title">◆ 短所 ②（裏向き） ◆</div>' +
               '<div class="flip-front-sub">全員の提出後にオープン</div>' +
             '</div>' +
@@ -124,7 +155,7 @@ export function presCard(p, v, extra) {
         '<strong class="pres-name">' + esc(p.name) + (p.id === v.youId ? ' <span class="muted">（自分）</span>' : '') + '</strong>' +
         '<span class="pill ivory">' + sel.length + '枚</span>' +
       '</div>' +
-      '<div class="chip-list">' + (sel.length ? sel.map(chipHtml).join("") : '<span class="muted-dark">カードなし</span>') + '</div>' +
+      '<div class="chip-list">' + (sel.length ? sel.map(chipHtml).join("") : '<span class="muted-dark">' + (p.passed ? 'パス（出せるカードなし）' : 'カードなし') + '</span>') + '</div>' +
       (p.timedOut ? '<span class="muted-dark timeout-note">⏱ 時間切れ（' + (p.usedDraft ? '選びかけの下書きを出しました' : 'CPU が代わりに選びました') + '）</span>' : '') +
       (hasContra ? '<span class="contra-stamp">⚠️ 矛盾発生！</span>' : '') +
       (extra || '') +

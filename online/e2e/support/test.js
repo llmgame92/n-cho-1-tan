@@ -11,6 +11,9 @@
 //
 // newPlayer()：2人目以降のプレイヤー用に、同じ画面幅・ブラウザの設定で別のコンテキスト（別の人）を作る。
 //
+// firstVisit（オンライン版の遊び方ガイド）：初めて開いた人にはガイドが自動で1回出て画面をふさぐので、既定では
+// ページを開く前に「見た」（localStorage の n1on.guide.seen）にしておく。ガイドの試験だけ test.use({ firstVisit: true }) で外す。
+//
 // 共有シート（navigator.share）は OS の画面で試験から扱えないため、どのブラウザでも「渡された内容を記録して
 // 成功を返す」ものに置き換える（アプリの「招待 URL を送る」「このデッキを共有」で渡す URL を受け取るため）。
 // 受け取った内容は guard.captureShare(page, 操作) で読む。
@@ -86,6 +89,11 @@ function shareStub() {
     Object.defineProperty(Navigator.prototype, "share", { value: share, configurable: true, writable: true });
     Object.defineProperty(Navigator.prototype, "canShare", { value: () => true, configurable: true, writable: true });
   } catch (e) { /* noop */ }
+}
+
+// オンライン版の遊び方ガイドを「見た」にしておく（すでに値があれば触らない）
+function markGuideSeen() {
+  try { if (localStorage.getItem("n1on.guide.seen") == null) localStorage.setItem("n1on.guide.seen", "1"); } catch (e) { /* 保存できないページ */ }
 }
 
 const isHttp = u => /^(https?|wss?):$/.test(u.protocol);
@@ -208,20 +216,24 @@ export const test = base.extend({
     }
   }, { auto: true }],
 
+  firstVisit: [false, { option: true }],
+
   // 既定の context（page もここから作られる）にも見張りを付ける
-  context: async ({ context, guard }, use) => {
+  context: async ({ context, guard, firstVisit }, use) => {
     await guard.attach(context);
+    if (!firstVisit) await context.addInitScript(markGuideSeen);
     await use(context);
     guard.stopWatchingConsole();
     await guard.finalCheck(context);
   },
 
   // 別の人のブラウザ（同じ画面幅・ブラウザ）を作る
-  newPlayer: async ({ browser, guard, viewport, isMobile, hasTouch, locale, baseURL }, use) => {
+  newPlayer: async ({ browser, guard, viewport, isMobile, hasTouch, locale, baseURL, firstVisit }, use) => {
     const created = [];
     await use(async () => {
       const ctx = await browser.newContext({ viewport, isMobile, hasTouch, locale, baseURL });
       await guard.attach(ctx);
+      if (!firstVisit) await ctx.addInitScript(markGuideSeen);
       created.push(ctx);
       return ctx.newPage();
     });

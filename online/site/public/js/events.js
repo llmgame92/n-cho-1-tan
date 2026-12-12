@@ -10,6 +10,7 @@ import * as A from "./actions.js";
 import * as session from "./session.js";
 import { closeBanner } from "./banner.js";
 import { openRuleModal, closeRuleModal, answerConfirm } from "./modal.js";
+import { openGuide, closeGuide, guideNext, guidePrev, guideRules } from "./guide.js";
 import { keepDraft } from "./draft.js";
 import { render } from "./render.js";
 
@@ -19,6 +20,11 @@ const CLICK = {
   "leave": () => session.leaveRoom(),
   "open-rules": () => openRuleModal(),
   "close-rules": () => closeRuleModal(),
+  "open-guide": () => openGuide(),
+  "close-guide": () => closeGuide(),
+  "guide-next": () => guideNext(),
+  "guide-prev": () => guidePrev(),
+  "guide-rules": () => guideRules(),
   "confirm-yes": () => answerConfirm(true),
   "confirm-no": () => answerConfirm(false),
   "toggle-sound": () => A.toggleSound(),
@@ -44,7 +50,9 @@ const CLICK = {
   "toggle-card": el => A.toggleCard(intIndex(el)),
   "summon-joker": () => A.summonJoker(),
   "submit-selection": () => A.submitSelection(),
+  "pick-vote": el => A.pickVote(el.dataset.pid),
   "vote": el => A.vote(el.dataset.pid),
+  "close-hint": el => A.closeHint(el.dataset.kind),
   "ready": () => A.ready()
 };
 

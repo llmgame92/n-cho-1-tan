@@ -13,7 +13,7 @@
 //   ・停止モード（/api/* が 503 maintenance・4010 で閉じられた）は「一時停止しています」の画面へ移り、自動ではつなぎ直さない。
 //     「もう一度確かめる」で再開を確かめ、部屋の中だったならその部屋へ戻る
 
-import { S, blankCustom, winnersOf } from "./state.js";
+import { S, blankCustom, serverNow, winnersOf } from "./state.js";
 import { cleanName, getToken, saveName, setToken } from "./storage.js";
 import { badCodeChars, isRoomCode, normalizeCode } from "./config.js";
 import { announce, showToast } from "./util.js";
@@ -24,6 +24,9 @@ import { checkOnline, postRoom, roomExists } from "./api.js";
 import { render } from "./render.js";
 import { dropDraft, flushDraftNow, restoreDraft } from "./draft.js";
 import { openConfirm } from "./modal.js";
+import { closeCutins, playRoundCutins } from "./cutin.js";
+import { FLIP_MS } from "./views/parts.js";
+import { openGuideIfFirstTime } from "./guide.js";
 
 const RETRY_BASE_MS = 500;
 const RETRY_MAX_MS = 10000;
@@ -34,7 +37,11 @@ let retryTimer = null;
 let stopped = true;               // true のあいだは届いた close を無視する（自分で閉じた・タイトルへ戻った）
 const joinedCodes = new Set();    // このページで一度でも入れた部屋
 
-function scrollTop() { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); }
+function scrollTop() {
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+  const app = document.getElementById("app");   // 部屋の画面は真ん中の段（#app）だけがスクロールする（render.js）
+  if (app) app.scrollTop = 0;
+}
 
 function resetReconn() { S.reconn = { tries: 0, nextAt: 0, reason: null }; }
 
@@ -398,6 +405,7 @@ function leaveToTitle(toast) {
 
 export function backToTitle() {
   stopAll();
+  closeCutins();
   clearTimeout(downTimer);
   clearTimeout(fatalTimer);
   dropDraft();
@@ -444,23 +452,58 @@ function onState(v) {
   if (S.deckSent && v.deck && v.deck.shared) { S.deckInput = ""; S.deckSent = null; }   // 読み込めたので入力欄を空にする
   resetReconn();
   const changed = prev !== v.status || prevRound !== v.round;
+  let cutin = false;
   if (changed) {
     announce(phaseText(v, prev));
     if (v.status === "select") { S.sel = []; S.jokerText = ""; }
+    if (v.status === "vote") S.votePick = null;
+    closeCutins();
+    cutin = v.status === "select" && shouldCutin(v, prev);
     if (v.status === "custom") S.custom = blankCustom();
-    if (v.status === "lobby" || v.status === "custom") { S.flipShown = 0; S.barsShown = ""; }
+    if (v.status === "lobby" || v.status === "custom") { S.flipRound = 0; S.barsShown = ""; }
+    // 投票の段に入った瞬間：N長2短の2枚目をめくる動き・JOKER を含む回答のきらきらを、その段の始めの少しのあいだだけ付けて描く
+    if (v.status === "vote" && prev === "select") {
+      if (v.flaws && v.flaws.hasHidden) { S.flipRound = v.round; S.flipUntil = Date.now() + FLIP_MS; }
+      S.jokerUntil = hasJokerAnswer(v) ? Date.now() + JOKER_GLOW_MS : 0;
+      // 動きの印（flip-reveal・joker-reveal）を、終わったあとの描き直しで外す（次の state が来なくても）
+      const later = Math.max(S.flipUntil, S.jokerUntil) - Date.now();
+      if (later > 0) setTimeout(() => { if (S.view && S.view.status === "vote") render(); }, later + 50);
+    }
     // 前の段階の下書きは送らない。サーバーに下書きがあれば（読み込み直した直後など）入力欄と選択へ戻す
     dropDraft();
     restoreDraft(v);
     if (inGame()) guardBack(); else releaseBack();
-    playPhaseFx(v, prev);
+    if (!cutin) playPhaseFx(v, prev);   // カットインを出すときは、カットインが音を鳴らす
     scrollTop();
   }
   S.lastStatus = v.status;
   S.lastRound = v.round;
   render();
+  if (cutin) playRoundCutins(v, prev === "custom" || Number(v.round) === 1);
+  // 招待 URL から入った人には、名前を入れて部屋に入った後（ロビー）で遊び方ガイドを1回だけ出す
+  if (S.cameByInvite && v.status === "lobby") { S.cameByInvite = false; openGuideIfFirstTime(); }
   if (wasReconnecting) showToast("つながりました");
 }
+
+// テーマ・回戦のカットインを出すか。このページで前の段階（自作カード・開票）から見ていた人にだけ、段階が始まった直後に出す。
+// 途中から入り直した人・開き直した人（前の段階を見ていない・始まってから時間がたっている）には出さない。
+// 同じ回で二度は出さない（つなぎ直しで同じ state がもう一度届いても）
+const CUTIN_FRESH_MS = 4000;
+const cutinShown = new Set();
+function shouldCutin(v, prev) {
+  if (prev !== "custom" && prev !== "tally") return false;
+  const sec = Number(v.settings && v.settings.selectSec) || 0;
+  const startedAt = Number(v.deadline) - sec * 1000;
+  if (!sec || !v.deadline || serverNow() - startedAt > CUTIN_FRESH_MS) return false;
+  const key = v.code + "/" + v.round + "/" + v.deadline;
+  if (cutinShown.has(key)) return false;
+  cutinShown.add(key);
+  return true;
+}
+
+// 投票の段の回答に JOKER のカードがあるか
+const JOKER_GLOW_MS = 2400;
+function hasJokerAnswer(v) { return (v.players || []).some(p => (p.selected || []).some(c => c && c.j)); }
 
 // 段階が変わったときの読み上げ（画面の見出しと同じ内容＋その段階でやること）
 function phaseText(v, prev) {
@@ -468,8 +511,12 @@ function phaseText(v, prev) {
   switch (v.status) {
     case "lobby": return prev ? "ロビーに戻りました" : "部屋に入りました。部屋コード " + Array.from(String(v.code || "")).join(" ");
     case "custom": return "自作カードを入れる時間です";
-    case "select": return r + "ポジションは" + (v.position ? v.position.name : "") + "。短所は「" + (v.flaws ? v.flaws.visible : "") + "」。手札から長所を選んでください";
-    case "vote": return r + "全員が出しました。" + (v.flaws && v.flaws.hasHidden ? "2枚目の短所は「" + v.flaws.hidden + "」。" : "") + "一番許せる回答に投票してください";
+    case "select": {
+      const theme = v.position ? v.position.name : "";
+      return (prev === "custom" || Number(v.round) === 1 ? "今回のテーマは" + theme + "。この人を「" + theme + "」として許せるかで選びます。全" + Number(v.maxRounds) + "回戦。" : "") +
+        r + "テーマは" + theme + "。短所は「" + (v.flaws ? v.flaws.visible : "") + "」。手札から長所を選んでください";
+    }
+    case "vote": return r + "全員が出しました。" + (v.flaws && v.flaws.hasHidden ? "2枚目の短所は「" + v.flaws.hidden + "」。" : "") + "一番「" + (v.position ? v.position.name : "") + "として」許せる回答を選んで、投票してください";
     case "tally": return r + "開票結果。" + (v.voting ? v.voting.summary : "");
     case "final": return "最終結果。総合優勝は " + winnersOf(v.ranking || []).map(x => x.name).join("、");
   }
@@ -481,8 +528,11 @@ function playPhaseFx(v, prev) {
     if (v.status === "custom") SFX.select();
     else if (v.status === "select") SFX.submit();
     else if (v.status === "vote") {
+      const joker = prev === "select" && hasJokerAnswer(v);
       if (v.flaws.hasHidden) { SFX.revealImpact(); FX.flash("crimson"); FX.shakeScreen(); }
-      else SFX.select();
+      else if (!joker) SFX.select();
+      // JOKER は選んだ瞬間には音も演出も出さない（同じ部屋の人に分かってしまうため。actions.js）。全員の回答が並んだここで出す
+      if (joker) setTimeout(() => { SFX.joker(); FX.sparkleJoker(document.querySelector(".vote-pick .chipg.joker")); }, v.flaws.hasHidden ? 750 : 0);
     } else if (v.status === "tally") {
       if (v.voting && v.voting.winnerId === v.youId) { SFX.roundWin(); FX.confetti(70); }
       else if (v.voting && v.voting.winnerId) SFX.roundWin();

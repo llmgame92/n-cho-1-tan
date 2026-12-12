@@ -1,9 +1,10 @@
 // N長1短 online の画面: 部屋の画面（ロビー・自作カード）と、状態ごとの振り分け。
+// viewRoom() は { top, main, bar, cue } を返す（views/game.js の先頭の説明・render.js）。
 
 import { OFFLINE_URL } from "../config.js";
 import { S, countFlaws, flawRoom, inviteUrl, isHost, me } from "../state.js";
 import { esc } from "../util.js";
-import { busyAttr, lockHtml, playerBadges, segBtn, timerHtml } from "./parts.js";
+import { barStatus, busyAttr, lockHtml, playerBadges, segBtn, timerHtml } from "./parts.js";
 import { viewFinal, viewSelect, viewTally, viewVote } from "./game.js";
 
 // クリップボードも共有も使えない（安全でない接続＝LAN の http など）か
@@ -12,26 +13,27 @@ function manualCopy() { return !window.isSecureContext || !(navigator.clipboard 
 export function viewRoom() {
   const v = S.view;
   if (!v) {
-    return '<div class="hero"><div class="hero-emblem">◆ CONNECTING ◆</div><h1 class="hero-title hero-title--m" tabindex="-1">部屋に接続しています…</h1>' +
-      '<button type="button" class="btn" data-action="back-to-title">タイトルへ</button></div>';
+    return { main: '<div class="hero"><div class="hero-emblem">◆ CONNECTING ◆</div><h1 class="hero-title hero-title--m" tabindex="-1">部屋に接続しています…</h1>' +
+      '<button type="button" class="btn" data-action="back-to-title">タイトルへ</button></div>' };
   }
-  // 対戦中の画面は、いちばん下に部屋の鍵（ホストは切り替え・ほかの人は鍵の状態）を出す
-  const lock = () => { const h = lockHtml(v); return h ? '<div class="panel lock-panel">' + h + '</div>' : ''; };
+  // 対戦中の画面は、真ん中の段のいちばん下に部屋の鍵（ホストは切り替え・ほかの人は鍵の状態）を出す
+  const lock = o => { const h = lockHtml(v); if (h) o.main += '<div class="panel lock-panel">' + h + '</div>'; return o; };
   switch (v.status) {
     case "lobby": return viewLobby(v);
-    case "custom": return viewCustom(v) + lock();
-    case "select": return viewSelect(v) + lock();
-    case "vote": return viewVote(v) + lock();
-    case "tally": return viewTally(v) + lock();
-    case "final": return viewFinal(v) + lock();
+    case "custom": return lock(viewCustom(v));
+    case "select": return lock(viewSelect(v));
+    case "vote": return lock(viewVote(v));
+    case "tally": return lock(viewTally(v));
+    case "final": return lock(viewFinal(v));
   }
-  return "";
+  return { main: "" };
 }
 
 function viewLobby(v) {
   const host = isHost();
   const s = v.settings;
-  return (
+  const rounds = Number(v.maxRounds) || 3;
+  const main = (
     '<div class="hero hero-room">' +
       '<h1 class="sr-only" tabindex="-1">部屋のロビー</h1>' +
       '<div class="hero-emblem">◆ ROOM ◆</div>' +
@@ -103,12 +105,16 @@ function viewLobby(v) {
           : '') +
         (v.deck.shortage ? '<p class="deck-warn">' + esc(v.deck.shortage) + '</p>' : '') +
       '</div>' +
-      (host
-        ? '<button type="button" class="btn primary block" data-action="start-game"' + busyAttr("start") + '>対戦をはじめる（' + (Number(v.maxRounds) || 3) + '回戦）</button>' +
-          (v.players.length < 2 ? '<p class="muted mt-8">2人以上で始められます。CPU を入れても始められます。</p>' : '')
-        : '<p class="muted m-0 center">ホストが始めるのを待っています…</p>') +
+      (host && v.players.length < 2 ? '<p class="muted mt-8">2人以上で始められます。CPU を入れても始められます。</p>' : '') +
     '</div>'
   );
+  return {
+    main,
+    cue: "settings",
+    bar: host
+      ? '<button type="button" class="btn primary bar-main" data-action="start-game"' + busyAttr("start") + '>対戦をはじめる（全' + rounds + '回戦）</button>'
+      : barStatus("ホストが始めるのを待っています…")
+  };
 }
 
 function viewCustom(v) {
@@ -118,41 +124,53 @@ function viewCustom(v) {
   const mine = v.you && Array.isArray(v.you.custom) ? v.you.custom : [];
   const waiting = v.players.filter(q => !q.isAI && !q.customDone && q.connected).map(q => q.name);
   // 自作の短所は全員で customFlawLimit 枚まで（表に出す短所の数 = 回数。N長2短でも伏せる方には使わない）。あといくつ入れられるか（入力中の分を引く）
-  const limit = Number(v.customFlawLimit) || 0;
   const left = flawRoom(v);
-  return (
-    '<div class="hero hero-custom">' +
-      '<div class="hero-emblem">◆ CUSTOM CARDS ◆</div>' +
-      '<h1 class="hero-title hero-title--m" tabindex="-1">自作カードを入れよう</h1>' +
-      '<p class="hero-sub">3枚まで。<strong>長所</strong>は誰かの手札に入ります。<strong>短所</strong>は全員で合わせて' + limit + '枚まで（この対戦の回数）入れられ、入れた短所は必ずどこかの回のお題に出ます' + (v.settings && v.settings.rule === "blackjack" ? '（伏せる2枚目には使いません）' : '') + '。</p>' +
-      timerHtml(v.deadline, "締め切りまで") +
-    '</div>' +
-    (done
-      ? '<div class="panel center">' +
-          '<div class="done-title">✅ 提出しました</div>' +
+  const filled = S.custom.filter(c => c.text.trim()).length;
+  const max = S.custom.length;
+  const top =
+    '<div class="round-strip">' +
+      '<div class="round-main">' +
+        '<h1 class="round-now round-now--custom" tabindex="-1">自作カードを入れよう</h1>' +
+        '<p class="phase-name"><b class="gold-text">1人' + max + '枚まで</b>（入れなくてもOK）</p>' +
+      '</div>' +
+      '<div class="round-side">' + timerHtml(v.deadline, "締め切り") + '</div>' +
+    '</div>';
+  if (done) {
+    return {
+      top,
+      main:
+        '<div class="panel center">' +
           (mine.length
-            ? '<div class="chip-list center">' + mine.map(c => '<span class="chip">' + (c.kind === "flaw" ? "短所：" : "長所：") + esc(c.t) + '</span>').join("") + '</div>'
+            ? '<div class="setting-label">入れたカード（' + mine.length + '枚）</div><div class="chip-list center">' + mine.map(c => '<span class="chip">' + (c.kind === "flaw" ? "短所：" : "長所：") + esc(c.t) + '</span>').join("") + '</div>'
             : '<div class="muted">自作カードなしで参加します</div>') +
           (waiting.length ? '<p class="muted mt-10">待っている人：' + waiting.map(esc).join("、") + '</p>' : '') +
-        '</div>'
-      : '<div class="panel">' +
-          '<p class="flaw-left' + (left < 0 ? ' field-error' : '') + '" id="flaw-left" aria-live="polite">' +
-            (left < 0 ? '短所が多すぎます。ほかの人が先に入れたので、あと' + (left + countFlaws()) + '枚までです。どれかを長所に変えてください'
-              : '短所はあと <strong>' + left + '枚</strong> 入れられます') + '</p>' +
-          S.custom.map((c, i) => (
-            '<div class="custom-row">' +
-              '<div class="seg-grid custom-kind" role="group" aria-label="' + (i + 1) + '枚目の種類">' +
-                '<button type="button" class="seg-btn ' + (c.kind === "strength" ? "active" : "") + '" aria-pressed="' + (c.kind === "strength") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="strength">長所</button>' +
-                '<button type="button" class="seg-btn ' + (c.kind === "flaw" ? "active" : "") + '" aria-pressed="' + (c.kind === "flaw") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="flaw"' + (c.kind !== "flaw" && left <= 0 ? ' aria-disabled="true" aria-describedby="flaw-left"' : '') + '>短所</button>' +
-              '</div>' +
-              '<input id="custom-' + i + '" type="text" maxlength="30" aria-label="' + (i + 1) + '枚目の' + (c.kind === "flaw" ? "短所" : "長所") + '（30文字まで）" value="' + esc(c.text) + '" data-bind="custom" data-index="' + i + '" placeholder="' + (c.kind === "flaw" ? "例：靴下を裏返しで脱ぐ" : "例：毎朝パンを焼いてくれる") + '" />' +
-            '</div>'
-          )).join("") +
-          '<div class="btn-grid mt-10">' +
-            '<button type="button" class="btn primary" data-action="submit-custom"' + busyAttr("custom") + '>これで決定</button>' +
-            '<button type="button" class="btn" data-action="skip-custom"' + busyAttr("custom") + '>入れずに進む</button>' +
-          '</div>' +
-          '<p class="muted mt-8">ほかの参加者に表示されます。人を傷つける言葉や個人情報は書かないでください。</p>' +
-        '</div>')
-  );
+        '</div>',
+      bar: barStatus("✅ 提出しました（ほかの人を待っています）")
+    };
+  }
+  return {
+    top,
+    main:
+      '<div class="panel">' +
+        '<div class="count-big"><strong>入れたカード</strong><span class="n" aria-live="polite">' + filled + ' <small>/ ' + max + '枚</small></span></div>' +
+        S.custom.map((c, i) => (
+          '<p class="slot-no" id="slot-' + i + '">' + (i + 1) + '枚目</p>' +
+          '<div class="custom-row">' +
+            '<div class="seg-grid custom-kind" role="group" aria-label="' + (i + 1) + '枚目の種類">' +
+              '<button type="button" class="seg-btn ' + (c.kind === "strength" ? "active" : "") + '" aria-pressed="' + (c.kind === "strength") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="strength">長所</button>' +
+              '<button type="button" class="seg-btn ' + (c.kind === "flaw" ? "active" : "") + '" aria-pressed="' + (c.kind === "flaw") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="flaw"' + (c.kind !== "flaw" && left <= 0 ? ' aria-disabled="true" aria-describedby="flaw-left"' : '') + '>短所</button>' +
+            '</div>' +
+            '<input id="custom-' + i + '" type="text" maxlength="30" aria-label="' + (i + 1) + '枚目の' + (c.kind === "flaw" ? "短所" : "長所") + '（30文字まで）" value="' + esc(c.text) + '" data-bind="custom" data-index="' + i + '" placeholder="' + (c.kind === "flaw" ? "例：靴下を裏返しで脱ぐ" : "例：毎朝パンを焼いてくれる") + '" />' +
+          '</div>'
+        )).join("") +
+        '<p class="muted custom-note' + (left < 0 ? ' field-error' : '') + '" id="flaw-left" aria-live="polite">' +
+          (left < 0 ? '短所が多すぎます。ほかの人が先に入れたので、あと' + (left + countFlaws()) + '枚までです。どれかを長所に変えてください'
+            : '長所は誰かの手札に、短所はどこかの回のお題に。短所は全員で' + (Number(v.customFlawLimit) || 0) + '枚まで（あと' + left + '枚）') +
+          (v.settings && v.settings.rule === "blackjack" ? '（伏せる2枚目には使いません）' : '') + '</p>' +
+        '<p class="muted custom-note">ほかの参加者に表示されます。人を傷つける言葉や個人情報は書かないでください。</p>' +
+      '</div>',
+    bar:
+      '<button type="button" class="btn" data-action="skip-custom"' + busyAttr("custom") + '>入れずに進む</button>' +
+      '<button type="button" class="btn primary bar-main" data-action="submit-custom"' + (filled === 0 ? ' disabled' : busyAttr("custom")) + '>この' + filled + '枚で決定</button>'
+  };
 }

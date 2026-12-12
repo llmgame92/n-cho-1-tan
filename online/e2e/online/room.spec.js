@@ -21,7 +21,7 @@ test("2人で部屋を作って参加し、N長2短・JOKER・CPU・自作カー
 
   // ホストが設定する（ゲストは設定のボタンを押せない）
   await expect(guest.getByRole("button", { name: "N長2短（ブラックジャック）" })).toBeDisabled();
-  await expect(guest.getByRole("button", { name: "対戦をはじめる（3回戦）" })).toHaveCount(0);
+  await expect(guest.getByRole("button", { name: "対戦をはじめる（全3回戦）" })).toHaveCount(0);
   await host.getByRole("button", { name: "N長2短（ブラックジャック）" }).click();
   await host.getByRole("button", { name: "ON", exact: true }).click();
   await host.getByRole("button", { name: "＋ CPU を入れる" }).click();
@@ -42,7 +42,7 @@ test("2人で部屋を作って参加し、N長2短・JOKER・CPU・自作カー
   // 1回戦：自作の短所が先に出る。N長2短なので2枚目の短所は伏せてあり、JOKER が手札にある
   for (const p of [host, guest]) {
     await expect(handHeading(p)).toBeVisible();
-    await expect(p.getByText("Round 1 / 3", { exact: true })).toBeVisible();
+    await expect(p.getByText("第1回戦／全3回戦", { exact: true })).toBeVisible();
     await expect(p.getByText("E2Eホストの自作短所", { exact: true })).toBeVisible();
     await expect(p.getByText("✍️ ホスト太郎 作", { exact: true }).first()).toBeVisible(); // 短所の札（手札にも出ることがある）
     await expect(p.getByText("◆ 短所 ②（裏向き） ◆")).toBeVisible();
@@ -72,7 +72,7 @@ test("2人で部屋を作って参加し、N長2短・JOKER・CPU・自作カー
 
   // もう一度 → 同じ部屋のロビーへ（設定と参加者はそのまま）
   await host.getByRole("button", { name: "もう一度（同じ部屋で）" }).click();
-  await expect(host.getByRole("button", { name: "対戦をはじめる（3回戦）" })).toBeVisible();
+  await expect(host.getByRole("button", { name: "対戦をはじめる（全3回戦）" })).toBeVisible();
   await expect(guest.getByText("ホストが始めるのを待っています…")).toBeVisible();
   for (const p of [host, guest]) {
     await expect(roomCodeLocator(p)).toHaveText(code);

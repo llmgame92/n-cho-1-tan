@@ -3,6 +3,9 @@
 //   n1on.tok.<部屋コード>   … その部屋に入り直すための合言葉。JSON {t: サーバーが発行した UUID, at: 保存した時刻}
 //                            起動時に、12時間より古いもの・形の違うもの・20件を超えた古いものを消す
 //   n1on.banner.closedAt   … 画面下のバナーの × を押した時刻（ミリ秒）。未来の時刻・数でないものは起動時に消す
+//   n1on.guide.seen        … 遊び方ガイドを一度閉じたか（"1" だけ。初めて開いた人に自動で1回だけ出すため。views/guide.js）
+//   n1on.hint.select / n1on.hint.vote … 長所を選ぶ・投票の画面の「初回だけのヒント」を一度出したか（"1" だけ）
+//                            "1" でない値は起動時に消す
 // 書きかけの自作カード・選んでいるカードは、ブラウザでなくサーバーの下書き（draft）に置く（draft.js）。
 // 読んだ値は形を確かめてから使う（手で書き換えられていても画面が壊れないように）。
 // 保存できないブラウザ（プライベートモードなど）でも動くよう、失敗は黙って無視する。
@@ -12,6 +15,9 @@ import { isRoomCode } from "./config.js";
 const NAME_KEY = "n1on.name";
 const TOKEN_PREFIX = "n1on.tok.";
 const BANNER_KEY = "n1on.banner.closedAt";
+const GUIDE_KEY = "n1on.guide.seen";
+const HINT_PREFIX = "n1on.hint.";
+const HINT_KINDS = ["select", "vote"];
 
 const NAME_MAX = 12;   // 名前の入力欄の maxlength（views/title.js）と同じ
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
@@ -70,6 +76,7 @@ export function pruneStorage() {
   const ls = local();
   if (!ls) return;
   loadBannerClosedAt();
+  [GUIDE_KEY, ...HINT_KINDS.map(k => HINT_PREFIX + k)].forEach(k => { const v = get(ls, k); if (v != null && v !== "1") del(ls, k); });
   const now = Date.now();
   const keep = [];
   let keys = [];
@@ -100,3 +107,11 @@ export function saveBannerClosedAt(at) {
   if (ls) set(ls, BANNER_KEY, String(Math.floor(at)));
 }
 
+
+// 遊び方ガイドを一度閉じたか・初回だけのヒントを一度出したか（値は "1" だけ。読めないものは「まだ」として扱う）
+function seen(key) { const ls = local(); return !!ls && get(ls, key) === "1"; }
+function markSeen(key) { const ls = local(); if (ls) set(ls, key, "1"); }
+export function loadGuideSeen() { return seen(GUIDE_KEY); }
+export function saveGuideSeen() { markSeen(GUIDE_KEY); }
+export function loadHintSeen(kind) { return HINT_KINDS.includes(kind) && seen(HINT_PREFIX + kind); }
+export function saveHintSeen(kind) { if (HINT_KINDS.includes(kind)) markSeen(HINT_PREFIX + kind); }

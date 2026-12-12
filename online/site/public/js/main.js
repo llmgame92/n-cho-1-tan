@@ -14,6 +14,7 @@
 //   focus.js    描き直しをまたいでフォーカスを保つための要素の名前
 //   draft.js    書きかけ（自作カード・選んでいる手札）をサーバーの下書きへ送り、戻す
 //   banner.js   画面下のバナー        modal.js  ルール説明と確認の <dialog>
+//   guide.js    遊び方ガイド（紙芝居4枚の <dialog>）  cutin.js  テーマ・回戦のカットイン
 //   actions.js  部屋の中での操作 → net・render
 //   session.js  画面の流れ（タイトル・マッチング・部屋・つながらない）とサーバーからの受信 → net・api・render
 //   events.js   data-action の委譲 → actions・session・banner・modal
@@ -27,6 +28,8 @@ import { codeProblem, connectRoom, initSession } from "./session.js";
 import { isRoomCode, normalizeCode } from "./config.js";
 import { initEvents } from "./events.js";
 import { initConfirm, initModal } from "./modal.js";
+import { initGuide, openGuideIfFirstTime } from "./guide.js";
+import { initCutin } from "./cutin.js";
 
 initSfx();
 FX.init();
@@ -34,6 +37,8 @@ initRender();
 initEvents();
 initModal();
 initConfirm();
+initGuide();
+initCutin();
 pruneStorage();
 initSession();
 
@@ -42,12 +47,15 @@ initSession();
   const params = new URLSearchParams(location.search);
   const raw = params.get("r");
   const code = normalizeCode(raw);
+  if (raw !== null) S.cameByInvite = true;   // 遊び方ガイドは、名前を入れて部屋に入った後に出す（session.js）
   if (raw !== null && code) {
     S.joinCode = code;
     if (isRoomCode(code) && getToken(code) && S.name) { connectRoom(code); return; }
     S.codeError = codeProblem(code);
   }
   render();
+  // 初めて開いた人には、タイトルで遊び方ガイドを自動で1回出す（招待 URL から来た人は部屋に入った後）
+  if (raw === null) openGuideIfFirstTime();
   if (raw !== null && code) {
     const el = document.getElementById(S.codeError ? "code-input" : S.name ? "code-input" : "name-input");
     if (el) el.focus();

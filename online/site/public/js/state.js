@@ -30,7 +30,12 @@ export const S = {
   busy: {},                 // HTTP で待っている操作（部屋を作る）
   deckSent: null,           // 読み込みを頼んだ共有デッキ（読み込めたら入力欄を空にする。失敗したら残す）
   barsShown: "",            // 開票バーを伸ばした回（"回/段階"。描き直しで伸び直さない）
-  flipShown: 0,             // 2枚目の短所をめくって見せた回
+  flipRound: 0,             // 2枚目の短所をめくる動きを見せている回（views/parts.js の flawsHtml）
+  flipUntil: 0,             // その動きを付けて描く期限（手元の時刻）
+  jokerUntil: 0,            // 投票の段で JOKER の回答をきらきらさせる期限（手元の時刻）
+  votePick: null,           // 投票で選んでいる回答（参加者 ID）。下の「〇〇 に投票する」で送る
+  hintShown: {},            // 初回だけのヒントを出している段階（{select: "回/段階", vote: …}。その段階のあいだは出し続ける）
+  cameByInvite: false,      // 招待 URL（?r=）から開いた（遊び方ガイドは、名前を入れて部屋に入った後に1回出す）
   composing: false,         // 日本語の変換中は描き直さない
   renderPending: false
 };

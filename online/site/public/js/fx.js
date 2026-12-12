@@ -43,12 +43,14 @@ export const FX = {
     setTimeout(() => document.body.classList.remove("screen-shake"), 480);
   },
 
-  sparkleJoker() {
+  // at：きらきらの中心にする要素（投票の段の JOKER のカード）。無ければ画面の真ん中
+  sparkleJoker(at) {
     if (reducedMotion()) return;
     this.flash("gold");
     if (!this.ctx) return;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight * 0.45;
+    const r = at && at.getBoundingClientRect ? at.getBoundingClientRect() : null;
+    const cx = r && r.width ? r.left + r.width / 2 : window.innerWidth / 2;
+    const cy = r && r.height ? r.top + r.height / 2 : window.innerHeight * 0.45;
     const colors = ["#f3dc8f", "#d4af37", "#ffffff", "#f472b6", "#38bdf8", "#a78bfa"];
     for (let i = 0; i < 64; i++) {
       const angle = Math.random() * Math.PI * 2;

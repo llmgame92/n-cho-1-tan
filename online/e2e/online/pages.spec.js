@@ -17,9 +17,16 @@ test("ルールの説明がタイトルと部屋の上のバーから開いて�
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();
 
-  // 部屋の中（上のバーの「ルール」）からも開ける。絵文字は読み上げから外してあるので、名前は「ルール」
+  // 部屋の中では、上のバーの「遊び方」（絵文字は読み上げから外してあるので、名前は「遊び方」）でガイドを開き、
+  // 最後の1枚の「くわしいルール」からルールの説明を開ける
   await createRoom(page, "ルール確認");
-  await page.getByRole("banner").getByRole("button", { name: "ルール", exact: true }).click();
+  await page.getByRole("banner").getByRole("button", { name: "遊び方", exact: true }).click();
+  const guide = page.getByRole("dialog", { name: "遊び方ガイド" });
+  await expect(guide).toBeVisible();
+  for (let i = 0; i < 3; i++) await guide.getByRole("button", { name: "次へ", exact: true }).click();
+  await expect(guide.getByText("STEP 4 / 4")).toBeVisible();
+  await guide.getByRole("button", { name: /くわしいルール/ }).click();
+  await expect(guide).toBeHidden();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();

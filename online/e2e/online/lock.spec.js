@@ -71,7 +71,7 @@ test("ホストが鍵をかけると新しい人は入れず理由が出る。�
   await expect(guest.getByText(LOCKED_NOTE)).toBeVisible();
 
   // 対戦中も切り替えられる
-  await host.getByRole("button", { name: "対戦をはじめる（3回戦）" }).click();
+  await host.getByRole("button", { name: "対戦をはじめる（全3回戦）" }).click();
   await expect(host.getByRole("heading", { name: "自作カードを入れよう" })).toBeVisible();
   await expect(lockButton(host)).toHaveAttribute("aria-pressed", "true");
   await expect(guest.getByText(LOCKED_NOTE)).toBeVisible();

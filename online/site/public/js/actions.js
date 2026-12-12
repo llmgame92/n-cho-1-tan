@@ -4,10 +4,11 @@
 import { S, flawRoom, inviteUrl, me } from "./state.js";
 import { copyText, showToast } from "./util.js";
 import { SFX } from "./sfx.js";
-import { FX } from "./fx.js";
+import { capOf, capText } from "./views/game.js";
 import * as net from "./net.js";
 import { render } from "./render.js";
 import { keepDraft } from "./draft.js";
+import { saveHintSeen } from "./storage.js";
 
 function send(obj) {
   if (net.send(obj)) return true;
@@ -76,6 +77,7 @@ export function setCustomKind(i, kind) {
 }
 export function submitCustom(skip) {
   const cards = skip ? [] : S.custom.filter(c => c.text.trim()).map(c => ({ kind: c.kind, text: c.text.trim() }));
+  if (!skip && cards.length === 0) { SFX.buzzer(); showToast("カードを1枚以上入れるか、「入れずに進む」を押してください"); return; }
   SFX.submit();
   sendOnce("custom", { type: "custom", cards });
 }
@@ -89,9 +91,12 @@ export function toggleCard(i) {
   if (c.contra) { SFX.buzzer(); showToast("短所と矛盾するため選べません"); return; }
   const pos = S.sel.indexOf(i);
   if (pos >= 0) { S.sel.splice(pos, 1); SFX.deselect(); }
+  else if (S.sel.length >= capOf(v)) { SFX.buzzer(); showToast(capText(v)); return; }   // 残りの回戦の分は残す（上限はサーバーが正）
   else {
     S.sel.push(i);
-    if (c.j) { SFX.joker(); FX.sparkleJoker(); } else SFX.select();
+    // JOKER も普通のカードと同じ音にして、きらきらも出さない（同じ部屋の人に JOKER を選んだと分かってしまうため。
+    // JOKER の音と演出は、投票の段で全員の回答が並んだときに出す：session.js の playPhaseFx）
+    SFX.select();
   }
   keepDraft();
   render();
@@ -105,7 +110,7 @@ const JOKER_IDEAS = [
 ];
 export function summonJoker() {
   S.jokerText = JOKER_IDEAS[Math.floor(Math.random() * JOKER_IDEAS.length)];
-  SFX.joker();
+  SFX.select();   // JOKER の音は投票の段まで出さない（toggleCard と同じ理由）
   keepDraft();
   render();
 }
@@ -118,6 +123,25 @@ export function submitSelection() {
   if (S.sel.some(i => v.you.hand[i] && v.you.hand[i].j) && !S.jokerText.trim()) { SFX.buzzer(); showToast("JOKER の長所を入力してください"); return; }
   SFX.submit();
   sendOnce("select", { type: "select", indices: S.sel.slice(), jokerText: S.jokerText });
+}
+
+// 投票：回答をタップして選ぶ（もう一度押すと外す）→ 下の固定のボタン「〇〇 に投票する」で送る
+export function pickVote(pid) {
+  const v = S.view;
+  const p = me();
+  if (!v || v.status !== "vote" || !p || p.voted || !validPid(pid)) return;
+  if (S.votePick === pid) { S.votePick = null; SFX.deselect(); }
+  else { S.votePick = pid; SFX.select(); }
+  render();
+}
+
+// 初回だけのヒントの ×（その段階のあいだも出さない。「見た」はもう記録してある：views/game.js の hintOn）
+export function closeHint(kind) {
+  if ((kind !== "select" && kind !== "vote") || !S.view) return;
+  S.hintShown[kind] = "closed:" + S.view.round + "/" + S.view.status;
+  saveHintSeen(kind);
+  SFX.deselect();
+  render();
 }
 
 export function vote(pid) { if (!validPid(pid) || S.pending.vote) return; SFX.vote(); sendOnce("vote", { type: "vote", target: pid }); }

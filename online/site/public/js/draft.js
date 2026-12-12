@@ -53,7 +53,8 @@ export function restoreDraft(v) {
   }
   if (v.status === "select" && Array.isArray(d.indices)) {
     const hand = v.you.hand || [];
-    S.sel = d.indices.filter((i, k) => Number.isInteger(i) && i >= 0 && i < hand.length && !hand[i].contra && d.indices.indexOf(i) === k);
+    S.sel = d.indices.filter((i, k) => Number.isInteger(i) && i >= 0 && i < hand.length && !hand[i].contra && d.indices.indexOf(i) === k)
+      .slice(0, Number(v.you.maxPick) || hand.length);   // 今回の上限（残りの回戦の分を残す）まで
     S.jokerText = clip(d.jokerText);
     return true;
   }

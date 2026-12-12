@@ -3,7 +3,7 @@
 import { test, expect } from "../support/test.js";
 import { ONLINE_URL } from "../support/urls.js";
 import {
-  chooseAndSubmit, createRoom, handHeading, inviteUrl, joinByInvite, startGame, submitCustomCards, voteButtons
+  castVote, chooseAndSubmit, createRoom, handHeading, inviteUrl, joinByInvite, startGame, submitCustomCards, voteChoices
 } from "../support/online.js";
 
 test.use({ baseURL: ONLINE_URL });
@@ -36,13 +36,13 @@ test("ロビーと対戦中の再読み込み、タブを閉じて招待 URL で
   // 対戦中に再読み込み → 同じ回戦・同じ手札に戻る
   await guest.reload();
   await expect(handHeading(guest)).toBeVisible();
-  await expect(guest.getByText("Round 1 / 3", { exact: true })).toBeVisible();
+  await expect(guest.getByText("第1回戦／全3回戦", { exact: true })).toBeVisible();
   expect((await guest.getByRole("button", { name: /^長所/ }).allInnerTexts()).sort()).toEqual(handBefore.sort());
   await expect(host.getByText("（切断中）")).toHaveCount(0);
 
   await chooseAndSubmit(host);
   await chooseAndSubmit(guest);
-  await expect(voteButtons(guest).first()).toBeVisible();
+  await expect(voteChoices(guest).first()).toBeVisible();
 
   // タブを閉じる → ホストの画面に「切断中」
   await guest.close();
@@ -51,11 +51,11 @@ test("ロビーと対戦中の再読み込み、タブを閉じて招待 URL で
   // 同じブラウザで招待 URL を開き直す → 投票の画面に戻り、続きを遊べる
   guest = await guestContext.newPage();
   await guest.goto(url);
-  await expect(voteButtons(guest).first()).toBeVisible();
+  await expect(voteChoices(guest).first()).toBeVisible();
   await expect(host.getByText("（切断中）")).toHaveCount(0);
   await expect(guest.getByText("ゲスト復帰2")).toHaveCount(0);
-  await voteButtons(guest).first().click();
-  await voteButtons(host).first().click();
+  await castVote(guest);
+  await castVote(host);
   for (const p of [host, guest]) {
     await expect(p.getByRole("heading", { name: /^◆ 開票結果（全\d+票）$/ })).toBeVisible();
   }
