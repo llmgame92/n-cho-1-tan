@@ -73,7 +73,7 @@ docs/
 scripts/
   verify-deploy.sh              公開中のサイトの画面のファイルが、このリポジトリと同じかを SHA-256 で確かめる
   check-public-dirs.mjs         Cloudflare に上げるフォルダに、上げてはいけないファイル（文書・.env・package.json など）が無いかを確かめる
-  sync-shared.mjs               shared/ を2か所（local/public/js/shared/ と online/core/src/shared/）へ写す。--check で写しが同じか確かめる
+  sync-shared.mjs               shared/ を2か所（local/public/js/shared/ と online/core/src/shared/）へ、shared/ui/ を両方の版の画面（js/ui/ と ui.css）へ写す。--check で写しが同じか確かめる
   sync-shared.json              写す先の一覧
   serve-static.mjs              手元の確認用の静的サーバー（127.0.0.1 だけ。_headers の CSP などを付け、無いパスには 404.html を返す。本番と同じ）
 shared/                         両方の版で使うものの正本（ここだけを直し、sync-shared.mjs で写す）
@@ -81,12 +81,16 @@ shared/                         両方の版で使うものの正本（ここだ
   deckcode.js                   デッキ編集の形の正規化と、共有デッキのコード（#deck=）の作成・読み込み
   text.js                       HTML エスケープ esc() と入力の掃除 cleanText()（制御文字・見えない文字・URL・NG ワード）
   limits.js                     共有デッキの上限（online/core/src/limits.js から sync-shared.mjs が作る）
+  ui/                           両方の版の画面で同じ役割の部品（同じ見た目・同じ文・同じ並びにするため）
+    parts.js                    部品の HTML（上の帯・回戦の帯・テーマの行・短所のカード・ヒント・手札・投票・開票・最終結果・遊び方ガイド・カットイン）
+    cutin.js                    カットインと N長2短の短所②をめくる演出の出し方（順番・時間・タップで先へ・動きを減らす設定）
+    ui.css                      部品の見た目（各版の style.css の後に読み込む）
   package.json                  shared/ を Node から ES modules として読むためだけのもの
 local/package.json              local/public/js を Node のテスト（online/test）から import するためだけのもの（"type": "module"）
 local/public/                   1台で遊ぶ版（このフォルダをそのまま静的配信する）
   index.html                    画面の骨組み・ダイアログ（ルール説明・デッキ編集・確認・コピー）。インラインのスクリプト・style 属性・onclick は無い
   404.html                      存在しないパスで返すページ（トップへのリンクだけ。スクリプトなし・CSS は /style.css）
-  style.css                     見た目
+  style.css                     見た目（両方の版で同じ部品の見た目は ui.css。shared/ui/ui.css の写し）
   _headers                      Cloudflare Pages の応答ヘッダ（CSP・nosniff・Referrer-Policy・Permissions-Policy・検索に出さない）
   js/                           ES modules（main.js が入口）
     main.js                     起動と、画面の操作の受け付け（document への委譲。ボタンは data-action で区別する）
@@ -102,6 +106,7 @@ local/public/                   1台で遊ぶ版（このフォルダをその�
     sfx.js / fx.js              効果音（Web Audio API でその場で合成） / 演出（紙吹雪・光の粒・揺れ。「動きを減らす」設定では出さない）
     views/                      各画面の HTML（title / solo / multi / deck / parts）。文字はすべて esc()、数は Number() を通す
     shared/                     shared/ の写し（直接は直さない）
+    ui/                         shared/ui/ の写し（直接は直さない）
 online/                         オンライン版
   README.md                     配布 zip に入る手順書（自分でホストする人向け）
   package.json                  npm run dev / test / test:integration / e2e / deploy:core / deploy:site / pack
@@ -142,6 +147,7 @@ online/                         オンライン版
       terms.html / selfhost.html  免責事項・データの扱い・お問い合わせ / 自分でホストする方法
       404.html                  存在しないパスで返すページ（スクリプトなし）
       style.css / online.css / doc.css  見た目（doc.css は terms.html・selfhost.html 用）
+      ui.css                    1台版と同じ部品の見た目（shared/ui/ui.css の写し。直接は直さない）
       _headers                  Cloudflare Pages の応答ヘッダ（CSP・Permissions-Policy・nosniff など）
       download/                 配布 zip の置き場（npm run pack が作る。git の管理外）
       js/                       画面のプログラム（ES modules。main.js が入口。window に関数は出さない）
@@ -160,11 +166,12 @@ online/                         オンライン版
         focus.js                描き直しをまたいでフォーカスを保つ
         modal.js                ルール説明と確認の <dialog>
         guide.js                遊び方ガイド（絵つきの4枚。初めての人に自動で1回だけ）
-        cutin.js                テーマと回戦のカットイン（回の始めに数秒。タップで閉じる）
+        cutin.js                テーマ・回戦のカットインと N長2短の短所②をめくる演出（各5秒。タップで先へ。長さはサーバーの state の cutinMs）
         banner.js               画面下のお知らせ（PR。公式サーバーだけ）
         doc.js                  terms.html・selfhost.html の小さな処理（お問い合わせの送信など）
         sfx.js / fx.js          効果音 / 演出（1台版の sfx.js・fx.js と同じ考え方）
         views/                  各画面の HTML（title / room / game / parts）。文字はすべて esc() を通す
+        ui/                     shared/ui/ の写し（1台版と同じ部品。直接は直さない）
   scripts/
     admin.sh                    運営者用：受付箱を読む・消す（合言葉はリポジトリの外のファイルから読む）
     pack.sh                     配布 zip を作る（コミット済みの中身から。下の「自分でホストする」）
@@ -196,10 +203,10 @@ node scripts/serve-static.mjs local/public 8000
 # ブラウザで http://127.0.0.1:8000/ を開く
 ```
 
-カードのデータ・共有デッキのコード・入力の掃除は `shared/` が正本です。直したら写しを作り直し、テストを流します。
+カードのデータ・共有デッキのコード・入力の掃除・両方の版で同じ画面の部品（`shared/ui/`）は `shared/` が正本です。直したら写しを作り直し、テストを流します。
 
 ```
-node scripts/sync-shared.mjs          # shared/ を local/public/js/shared/ と online/core/src/shared/ へ写す
+node scripts/sync-shared.mjs          # shared/ を local/public/js/shared/ と online/core/src/shared/ へ、shared/ui/ を両方の画面へ写す
 node scripts/sync-shared.mjs --check  # 写しが shared/ と同じか（違えば終了コード 1）
 cd online && npm test                 # 1台版の決まり・CPU・結果画像の並べ方・共有デッキのコードのテストも入っている
 ```

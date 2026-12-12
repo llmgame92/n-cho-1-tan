@@ -3,5 +3,24 @@
   "targets": [
     "local/public/js/shared",
     "online/core/src/shared"
+  ],
+  "ui_comment": "shared/ui/ の正本を写す先。ext の拡張子のファイルを targets の各フォルダへ。own: true は写し専用のフォルダ（正本に無いファイルを消す）。",
+  "ui": [
+    {
+      "ext": ".js",
+      "targets": [
+        "local/public/js/ui",
+        "online/site/public/js/ui"
+      ],
+      "own": true
+    },
+    {
+      "ext": ".css",
+      "targets": [
+        "local/public",
+        "online/site/public"
+      ],
+      "own": false
+    }
   ]
 }

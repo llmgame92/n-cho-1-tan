@@ -6,6 +6,9 @@
 //
 // shared/limits.js だけは正本ではなく、online/core/src/limits.js（上限の正本）から共有デッキの上限を
 // 写して作る生成物。これも --check で食い違いを確かめる。
+//
+// shared/ui/ は両方の版の画面で共通の部品（同じ HTML を作る parts.js と、同じ見た目の ui.css）の正本。
+// scripts/sync-shared.json の ui に書いた先へ、拡張子ごとに写す（js は画面の js/ui/、css は公開フォルダの直下）。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -55,9 +58,37 @@ for (const target of config.targets) {
   }
 }
 
+// 3. 画面の共通部品（shared/ui/）を、拡張子ごとの写し先へ
+const UI = path.join(SHARED, "ui");
+const uiDone = [];
+for (const rule of config.ui || []) {
+  const uiFiles = fs.readdirSync(UI).filter(f => f.endsWith(rule.ext)).sort();
+  for (const target of rule.targets) {
+    const dir = path.join(ROOT, target);
+    if (!check) fs.mkdirSync(dir, { recursive: true });
+    for (const f of uiFiles) {
+      const want = fs.readFileSync(path.join(UI, f));
+      const dest = path.join(dir, f);
+      const have = fs.existsSync(dest) ? fs.readFileSync(dest) : null;
+      if (have && Buffer.compare(have, want) === 0) continue;
+      if (check) problems.push(`${target}/${f} が shared/ui/${f} と${have ? "違う" : "無い"}`);
+      else fs.writeFileSync(dest, want);
+    }
+    // 写し先が写し専用のフォルダ（own: true）なら、正本に無いファイルは古い写しとして扱う
+    if (rule.own) {
+      const extra = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => !uiFiles.includes(f)) : [];
+      for (const f of extra) {
+        if (check) problems.push(`${target}/${f} は shared/ui/ に無い（古い写し）`);
+        else fs.rmSync(path.join(dir, f), { recursive: true });
+      }
+    }
+  }
+  uiDone.push(...uiFiles);
+}
+
 if (problems.length) {
   console.error("shared/ の写しがずれています。`node scripts/sync-shared.mjs` を実行してください：\n  " + problems.join("\n  "));
   process.exit(1);
 }
-console.log(check ? `OK：${config.targets.length} か所の写しは shared/ と同じです（${files.join("・")}）`
-                  : `写しました：${files.join("・")} → ${config.targets.join("・")}`);
+console.log(check ? `OK：${config.targets.length} か所の写しは shared/ と同じです（${files.join("・")}${uiDone.length ? "・ui/" + uiDone.join("・ui/") : ""}）`
+                  : `写しました：${files.join("・")} → ${config.targets.join("・")}${uiDone.length ? "、ui/" + uiDone.join("・ui/") : ""}`);
