@@ -10,15 +10,14 @@ const BANNER_HIDE_MS = 3 * 60 * 60 * 1000; // × を押したら、そのプレ�
 // 押した時刻をブラウザに保存し、3時間は別のタブ・読み込み直し・再接続でも出さない。
 // 保存できないブラウザでも、開いているページの中では出さない。
 // ---------------------------------------------------------------------------
-let bannerClosedInPage = false;
+let closedAt = null;   // 最初に描くときに1回だけ読む（描き直しのたびに localStorage を読まない）
 function bannerClosed() {
-  if (bannerClosedInPage) return true;
-  const at = loadBannerClosedAt();
-  return at > 0 && Date.now() - at < BANNER_HIDE_MS;
+  if (closedAt === null) closedAt = loadBannerClosedAt();
+  return closedAt > 0 && Date.now() - closedAt < BANNER_HIDE_MS;
 }
 export function closeBanner() {
-  bannerClosedInPage = true;
-  saveBannerClosedAt(Date.now());
+  closedAt = Date.now();
+  saveBannerClosedAt(closedAt);
   renderBanner();
 }
 export function renderBanner() {

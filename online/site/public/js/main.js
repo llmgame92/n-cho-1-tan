@@ -16,7 +16,7 @@
 //   session.js  画面の流れ（タイトル・マッチング・部屋・つながらない）とサーバーからの受信 → net・api・render
 //   events.js   data-action の委譲 → actions・session・banner・modal
 import { S } from "./state.js";
-import { getToken } from "./storage.js";
+import { getToken, pruneStorage } from "./storage.js";
 import { showToast } from "./util.js";
 import { initSfx } from "./sfx.js";
 import { FX } from "./fx.js";
@@ -31,6 +31,7 @@ FX.init();
 initRender();
 initEvents();
 initModal();
+pruneStorage();
 initSession();
 
 // 起動：招待 URL（?r=<部屋コード>）で開いたら、一度入った部屋へは自動で戻る

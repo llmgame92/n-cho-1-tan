@@ -11,7 +11,7 @@
 //   ・一度もつながらないまま切れたら GET /api/rooms/<コード> で確かめ、404・400 なら「部屋が見つかりません」
 
 import { S, blankCustom, winnersOf } from "./state.js";
-import { getToken, saveName, setToken } from "./storage.js";
+import { cleanName, getToken, saveName, setToken } from "./storage.js";
 import { badCodeChars, isRoomCode, normalizeCode } from "./config.js";
 import { announce, showToast } from "./util.js";
 import { SFX } from "./sfx.js";
@@ -39,8 +39,8 @@ function stopAll() {
 }
 
 function requireName() {
-  S.name = String(S.name || "").trim();
-  if (!S.name) { SFX.buzzer(); showToast("名前を入れてください"); return false; }
+  S.name = cleanName(S.name);   // 前後の空白（全角も）を除いて12文字まで
+  if (!S.name) { SFX.buzzer(); showToast("名前を入れてください"); render(); return false; }
   saveName(S.name);
   return true;
 }

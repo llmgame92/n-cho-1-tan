@@ -25,12 +25,22 @@ async function post(path, body, resultEl, okText) {
 }
 
 const contact = document.getElementById("contact-form");
+let sending = false;
 if (contact) contact.addEventListener("submit", async ev => {
   ev.preventDefault();
-  const ok = await post("/api/contact", {
-    kind: document.getElementById("c-kind").value,
-    message: document.getElementById("c-message").value,
-    reply: document.getElementById("c-reply").value
-  }, document.getElementById("contact-result"), "送信しました。ありがとうございます。");
-  if (ok) contact.reset();
+  if (sending) return;   // 二度押しで2通送らない
+  sending = true;
+  const btn = contact.querySelector('button[type="submit"], button:not([type])');
+  if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
+  try {
+    const ok = await post("/api/contact", {
+      kind: document.getElementById("c-kind").value,
+      message: document.getElementById("c-message").value,
+      reply: document.getElementById("c-reply").value
+    }, document.getElementById("contact-result"), "送信しました。ありがとうございます。");
+    if (ok) contact.reset();
+  } finally {
+    sending = false;
+    if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); }
+  }
 });

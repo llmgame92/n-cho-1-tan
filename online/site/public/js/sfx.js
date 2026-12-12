@@ -1,12 +1,14 @@
 // N長1短 online の画面: 効果音（Web Audio API でその場で合成する。音声ファイルは使わない）。
-// 1台版の sfx.js と同じ音。initSfx() で、最初の操作のときに AudioContext を用意する。
+// 1台版の sfx.js と同じ音。AudioContext は、利用者が画面を操作した後（initSfx() が最初の操作で unlocked にした後）にだけ作る。
+// それより前に鳴らそうとした音（サーバーからの状態の変化など）は鳴らさない（ブラウザの自動再生の決まりに合わせる）。
 
 export const SFX = {
   ctx: null,
   enabled: true,
+  unlocked: false,
 
   ensure() {
-    if (!this.enabled) return null;
+    if (!this.enabled || !this.unlocked) return null;
     try {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -145,5 +147,7 @@ export const SFX = {
 };
 
 export function initSfx() {
-  document.addEventListener("pointerdown", () => { if (SFX.enabled) SFX.ensure(); }, { passive: true });
+  const unlock = () => { SFX.unlocked = true; if (SFX.enabled) SFX.ensure(); };
+  document.addEventListener("pointerdown", unlock, { passive: true });
+  document.addEventListener("keydown", unlock);
 }

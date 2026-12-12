@@ -11,10 +11,17 @@
   
 .doc-form { display: grid; gap: 6px; }
 .doc-form label { font-size: 0.8125rem; font-weight: 800; color: var(--gold-light); margin-top: 6px; }
-.doc-form select, .doc-form textarea { width: 100%; box-sizing: border-box; border-radius: 10px; padding: 10px 12px; font: inherit; background: var(--ivory); color: var(--ink); border: 1.5px solid var(--ivory-border); }
+.doc-form select, .doc-form textarea { width: 100%; min-height: 44px; box-sizing: border-box; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: max(16px, 1rem); background: var(--ivory); color: var(--ink); border: 1.5px solid var(--ivory-border); }
 .doc-form .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; color: inherit; font-size: 0.8125rem; line-height: 1.6; }
 .doc-form .check input { width: auto; margin-top: 4px; }
 .doc-form button { margin-top: 10px; }
 .doc-result { min-height: 1.4em; margin: 6px 0 0; font-weight: 800; }
 .doc-result.ok { color: #4cd18b; }
 .doc-result.ng { color: #ff9a8a; }
+/* WebKit の標準の選択欄は高さの指定を無視するので、見た目を自前にして 44px にそろえる（矢印は data: の SVG。CSP の img-src 'self' data: の範囲） */
+.doc-form select {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b1916' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px;
+}

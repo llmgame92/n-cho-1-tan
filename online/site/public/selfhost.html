@@ -38,13 +38,13 @@
         <li>コード一式をダウンロードして展開します。<br>
           <a class="btn primary mt-6" href="download/n-cho-1-tan-online-v0.0.1.zip" download>⬇ n-cho-1-tan-online-v0.0.1.zip</a></li>
         <li>ターミナル（Mac）かコマンドプロンプト（Windows）を開き、展開したフォルダへ移動して、1回だけ次を実行します。
-          <pre><code>npm install</code></pre></li>
+          <pre tabindex="0"><code>npm install</code></pre></li>
       </ol>
     </div>
 
     <div class="panel">
       <h2>A. 家の PC で立てる</h2>
-      <pre><code>npm run dev</code></pre>
+      <pre tabindex="0"><code>npm run dev</code></pre>
       <ol>
         <li>立てた PC のブラウザで <code>http://localhost:8787</code> を開きます。</li>
         <li>ほかの人は、同じ Wi-Fi のスマホ・PC から <code>http://（立てた PC の IP アドレス）:8787</code> を開きます。
@@ -63,13 +63,13 @@
       <ol>
         <li><a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener noreferrer">Cloudflare</a> の無料アカウントを作ります。</li>
         <li>ログインして、サーバー部分を置きます。
-          <pre><code>npx wrangler login
+          <pre tabindex="0"><code>npx wrangler login
 npm run deploy:core</code></pre></li>
         <li>画面を置く場所を作ります（名前は英小文字とハイフンで好きなものに）。
-          <pre><code>npx wrangler pages project create my-n1tan --production-branch main</code></pre></li>
+          <pre tabindex="0"><code>npx wrangler pages project create my-n1tan --production-branch main</code></pre></li>
         <li><code>site/wrangler.toml</code> の <code>name = "n-cho-1-tan-online"</code> を、いま決めた名前（例 <code>my-n1tan</code>）に書き換えます。</li>
         <li>画面を置きます。
-          <pre><code>npm run deploy:site</code></pre></li>
+          <pre tabindex="0"><code>npm run deploy:site</code></pre></li>
         <li>表示された <code>https://（名前）.pages.dev/</code> が自分の公開先です。友だちに送れば、どこからでも一緒に遊べます。</li>
       </ol>
       <h3>知っておくと安心なこと</h3>
