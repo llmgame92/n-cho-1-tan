@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "1台で遊ぶ版。public/ をそのまま静的配信する。この package.json は配信には使わず、Node.js のテスト（online/test/local-*.test.js）が public/js/ を ES modules として読むためだけに置いている。"
+}
