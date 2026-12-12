@@ -21,14 +21,14 @@ export async function openLocalTitle(page, path = "/", { guide = false } = {}) {
   await expect(localTitle(page)).toBeVisible();
 }
 
-// テーマ・回戦のカットイン（「タップで閉じる」）。出ていれば、消えるまでタップする
-export const cutin = page => page.getByText("タップで閉じる", { exact: true });
+// テーマ・回戦のカットインと、N長2短の短所②をめくる演出（「タップで先へ」。オンライン版と同じ）。出ていれば、消えるまでタップする
+export const cutin = page => page.getByText("タップで先へ", { exact: true });
 export async function closeCutin(page) {
   const c = cutin(page);
   await expect(async () => {
     if (await c.isVisible()) await c.click({ timeout: 2_000, force: true }).catch(() => {});
     await expect(c).toBeHidden({ timeout: 500 });
-  }).toPass({ timeout: 10_000, intervals: [100, 200, 300] });
+  }).toPass({ timeout: 20_000, intervals: [100, 200, 300] });
 }
 
 // 上の固定の段の「第N回戦／全3回戦」
@@ -109,7 +109,6 @@ export async function playLocalMultiToFinal(page, { jokerRound = 1, onScreen, ma
     cover: btn(/^.+ です。手札を見る$/),
     allSet: btn(/^(全員の回答を見る（このあと投票）|開票する)$/),
     submit: btn(/^この\d+枚で決定する$/),
-    reveal: btn("🃏 2つ目の短所をめくる").first(),
     toVote: btn("全員で多数決投票へ進む"),
     voteCover: btn(/^.+ です。投票する$/),
     pick: page.getByRole("radio").first(),
@@ -142,14 +141,8 @@ export async function playLocalMultiToFinal(page, { jokerRound = 1, onScreen, ma
       await press(t.submit);
       continue;
     }
-    // めくった後も、札の表面の「めくる」ボタンは裏面に隠れて DOM に残るので、「投票へ進む」を先に見る
+    // N長2短は、全員の回答を開いたときに短所②をめくる演出（カットインと同じ #cutin）が出て、閉じると「投票へ進む」が出る
     if (await t.toVote.isVisible()) { if (onScreen) await onScreen("reveal", page); await press(t.toVote); continue; }
-    if (await t.reveal.isVisible()) {
-      // 押すと、めくる演出（0.75秒）の間はボタンが押せなくなり、そのあとに「投票へ進む」が出る
-      await clickUntil(t.reveal, async () => (await t.toVote.isVisible()) || (await t.reveal.isDisabled()));
-      await expect(t.toVote).toBeVisible();
-      continue;
-    }
     if (await t.voteCover.isVisible()) { if (onScreen) await onScreen("voteCover", page); await press(t.voteCover); continue; }
     if (await t.allSet.isVisible()) { if (onScreen) await onScreen("allSet", page); await press(t.allSet); continue; }
     // 投票：回答のカードをタップして選び、下の固定のボタンで投票する

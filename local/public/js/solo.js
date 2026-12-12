@@ -9,7 +9,7 @@ import { FX } from "./fx.js";
 import { render, showScreen, screenTimeout, refreshSoloOutputs } from "./render.js";
 import { showToast, announce, copyText } from "./ui.js";
 import { playCutins } from "./cutin.js";
-import { themeCutin } from "./views/cutin.js";
+import { themeCutin, revealCutin } from "./views/cutin.js";
 
 export function startSoloGame() {
   const shortage = deckShortage(state.setup, "solo", deckCounts());
@@ -119,24 +119,18 @@ export function submitSoloTurn() {
   showScreen("solo_result");
 }
 
-// 2つ目の短所をめくる（0.75秒の溜めのあと）
+// 2つ目の短所をめくる（対戦・オンライン版と同じ演出。js/ui/cutin.js）。閉じたら表にする
 export function triggerSoloReveal() {
   const s = state.solo;
   if (!s.hiddenFlaw || s.hiddenRevealed || s.revealing) return;
   s.revealing = true;
   render();
-  SFX.suspenseRoll();
-  screenTimeout(() => {
+  playCutins([revealCutin(s.hiddenFlaw)], () => {
+    if (!s.revealing) return;
     s.revealing = false;
     s.hiddenRevealed = true;
-    state.ui.flipPending = true;
-    SFX.revealImpact();
-    FX.flash("crimson");
-    FX.shockwave();
-    FX.shakeScreen();
-    render();
-    announce("2つ目の短所：" + s.hiddenFlaw);
-  }, 750);
+    render({ focus: '[data-action="start-solo"]' });
+  });
 }
 
 export function onSoloCommentInput(value) {

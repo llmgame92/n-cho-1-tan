@@ -1,7 +1,7 @@
 // 1台で遊ぶ版：ソロモード（お題に答える → 結果の画像ができる）と、ルールの説明
 import { test, expect } from "../support/test.js";
 import { LOCAL_URL } from "../support/urls.js";
-import { clickUntil, closeCutin, jokerCard, jokerInput, localTitle, openLocalTitle, selectHandCard, usableHandCards } from "../support/local.js";
+import { clickUntil, closeCutin, cutin, jokerCard, jokerInput, localTitle, openLocalTitle, selectHandCard, usableHandCards } from "../support/local.js";
 
 test.use({ baseURL: LOCAL_URL });
 
@@ -56,6 +56,9 @@ test("ソロモード：N長2短・JOKER で答えを出し、2枚目の短所�
   const beforeReveal = await img.getAttribute("src");
   const reveal = page.getByRole("button", { name: "🃏 2つ目の短所をめくる" });
   await clickUntil(reveal, async () => (await reveal.count()) === 0 || (await reveal.isDisabled()) || (await img.getAttribute("src")) !== beforeReveal);
+  // 対戦・オンライン版と同じ、めくる演出（裏向きのまま → めくって表）。タップで先へ進めて閉じる
+  await expect(cutin(page).locator("..")).toContainText("伏せられた短所②をオープン…");
+  await closeCutin(page);
   await expect.poll(() => img.getAttribute("src")).not.toBe(beforeReveal);
   await page.getByText("投稿テキストを確認").click();
   await expect(page.getByText(/短所②：/)).toBeVisible();

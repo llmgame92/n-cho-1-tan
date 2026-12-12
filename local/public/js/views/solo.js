@@ -3,11 +3,13 @@
 import { esc } from "../shared/text.js";
 import { state, COMMENT_MAX_LEN, HAND_SIZE } from "../state.js";
 import { soloThemeTag, anyContradiction } from "../rules.js";
-import { n, screenHeading, themeAs, viewHand, viewHandBar, viewHint, viewJokerPanel, viewChips } from "./parts.js";
+import { n, screenHeading, themeAs, viewHand, viewHandHead, viewHint, viewJokerPanel, viewChips } from "./parts.js";
+import * as UI from "../ui/parts.js";
 
+// 長所を選ぶ画面のヒント。対戦はオンライン版と同じ文（js/ui/parts.js）。ソロは「提出」と1回きりの説明
 export function pickHintHtml(pos, { solo = false } = {}) {
-  return "「" + esc(themeAs(pos)) + "」許せる長所をタップ →「" + (solo ? "提出" : "決定") + "」。<b>少ない枚数ほど強い</b>" +
-    (solo ? "（ソロは1回きり。結果は画像で𝕏にシェアできます）。" : "（10枚を3回戦で使う）。");
+  if (!solo) return UI.hintSelectHtml(pos.name);
+  return "「" + esc(themeAs(pos)) + "」許せる長所をタップ →「提出」。<strong>少ない枚数ほど強い</strong>（ソロは1回きり。結果は画像で𝕏にシェアできます）。";
 }
 
 export function viewSoloTurn() {
@@ -15,7 +17,7 @@ export function viewSoloTurn() {
   const hasJoker = s.selectedIndices.some(i => s.hand[i].isJoker);
   return (
     viewHint("pick", pickHintHtml(s.position, { solo: true })) +
-    viewHandBar(screenHeading("手札" + n(HAND_SIZE) + "枚から相殺できる長所を選択", { cls: "panel-bar-title" })) +
+    viewHandHead("あなたの手札", "手札" + n(HAND_SIZE) + "枚から相殺できる長所を選択") +
     viewHand(s.hand, s.selectedIndices, s.visibleFlaw, "toggle-card") +
     (hasJoker ? viewJokerPanel("solo-joker-input", s.jokerText) : "")
   );

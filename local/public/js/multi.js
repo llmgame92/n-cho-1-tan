@@ -15,7 +15,7 @@ import { render, showScreen, screenTimeout } from "./render.js";
 import { showToast, announce, copyText, confirmDialog } from "./ui.js";
 import { toggleCard, checkSubmission, selectedCards } from "./solo.js";
 import { playCutins, closeCutins } from "./cutin.js";
-import { themeCutin, roundCutin } from "./views/cutin.js";
+import { themeCutin, roundCutin, revealCutin } from "./views/cutin.js";
 
 // タイトル画面：人間 / CPU の切り替え（既定の名前のままなら、新しい役の既定の名前にする。手で付けた名前は残す）
 export function togglePlayerRole(i) {
@@ -74,7 +74,7 @@ function setupRound() {
   state.voting = newVoting();
   advanceTurn(0);
   // 回戦の始めのカットイン（第1回戦はテーマのカットインに続けて）。後ろの画面（交代のカバー・手札）は出来上がっている
-  const items = [roundCutin(state.round, state.position, state.flaws.visible)];
+  const items = [roundCutin(state.round, state.position, state.flaws.visible, state.setup.rule === "blackjack")];
   if (state.round === 1) items.unshift(themeCutin(state.position));
   // 端末を渡す画面（「端末を 〇〇 さんに渡してください」）とは重ねない：その画面の上では、カットインの地を塗りつぶす
   playCutins(items, null, { solid: state.phase === "cover" });
@@ -114,12 +114,17 @@ function advanceTurn(idx) {
 }
 
 // 全員の回答を開く。JOKER を含む回答があれば、ここで初めて JOKER の音ときらきらを出す（選んだときは周りにバレないように普通の音）
+// N長2短なら、ここで伏せた短所②をめくる演出（オンライン版と同じ。全員の提出の後・投票の前）を出してから JOKER を光らせる
 function showReveal() {
   showScreen("reveal");
+  if (state.setup.rule === "blackjack" && !state.flaws.revealed) { revealHiddenFlaw(); return; }
+  jokerFx();
+}
+function jokerFx() {
   if (!state.players.some(p => p.selected.some(c => c.isJoker))) return;
   screenTimeout(() => {
     SFX.joker();
-    const chip = document.querySelector("#app .chip.joker");
+    const chip = document.querySelector("#app .chipg.joker");
     const r = chip ? chip.getBoundingClientRect() : null;
     FX.sparkleJoker(r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
   }, 350);
@@ -160,22 +165,19 @@ export function submitMultiTurn() {
   advanceTurn(state.turnIndex + 1);
 }
 
+// 伏せた短所②をめくる（js/ui/cutin.js の演出：裏向きのままドラムロール → めくって表。タップで先へ）。
+// 演出のあいだ上の段の短所②は裏のまま。閉じたら表にして、投票へ進むボタンを出す
 export function revealHiddenFlaw() {
   if (state.setup.rule !== "blackjack" || state.flaws.revealed || state.flaws.revealing) return;
   state.flaws.revealing = true;
   render();
-  SFX.suspenseRoll();
-  screenTimeout(() => {
+  playCutins([revealCutin(state.flaws.hidden)], () => {
+    if (!state.flaws.revealing) return;
     state.flaws.revealing = false;
     state.flaws.revealed = true;
-    state.ui.flipPending = true;
-    SFX.revealImpact();
-    FX.flash("crimson");
-    FX.shockwave();
-    FX.shakeScreen();
     render({ focus: '[data-action="start-vote"]' });
-    announce("2つ目の短所：" + state.flaws.hidden);
-  }, 750);
+    jokerFx();
+  });
 }
 
 export function startVoting(candidates, isRunoff) {

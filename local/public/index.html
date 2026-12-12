@@ -8,6 +8,7 @@
   <title>N長1短ゲーム（非公式ファンメイド版）</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ui.css">
 </head>
 <body>
   <canvas id="fx-canvas" aria-hidden="true"></canvas>
@@ -37,16 +38,16 @@
   </dialog>
 
   <!-- 遊び方ガイド（紙芝居。初めて開いた人には自動で1回） -->
-  <dialog id="guide-modal" class="modal" aria-labelledby="guide-modal-title">
-    <div class="guide-wrap">
-      <div class="guide-card">
-        <div class="guide-head">
-          <h2 id="guide-modal-title" class="guide-heading">🔰 遊び方ガイド</h2>
-          <button type="button" class="x" data-action="close-dialog" aria-label="ガイドを閉じる">×</button>
-        </div>
-        <div id="guide-modal-body"></div>
+  <!-- 遊び方ガイド（紙芝居4枚。中身は js/views/guide.js が js/ui/parts.js の部品で描く）。見出しと下のボタンは固定で、#guide-body だけスクロールする。
+       オンライン版と同じ枠（shared/ui/ui.css の .guide-dialog） -->
+  <dialog id="guide-modal" class="modal guide-dialog" aria-labelledby="guide-heading">
+    <div class="guide-card">
+      <div class="guide-head">
+        <h2 id="guide-heading" class="guide-heading">🔰 遊び方ガイド</h2>
+        <button type="button" class="x" data-action="close-dialog" aria-label="遊び方ガイドを閉じる">×</button>
       </div>
-      <p class="hint-line">1：テーマと短所　2：長所を選ぶ　3：投票（全3回戦）　4：ソロ・デッキ編集</p>
+      <div class="guide-body" id="guide-body"></div>
+      <div class="guide-foot" id="guide-foot"></div>
     </div>
     <div class="toast" aria-hidden="true"></div>
     <div class="sr-only sr-status" role="status" aria-live="polite"></div>

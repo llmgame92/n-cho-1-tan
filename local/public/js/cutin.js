@@ -1,84 +1,29 @@
-// N長1短ゲーム（1台で遊ぶ版）: テーマ・回戦のカットインを出す。
-//
+// N長1短ゲーム（1台で遊ぶ版）: テーマ・回戦のカットインと、N長2短の短所②をめくる演出を出す。
+// 出し方（順番・時間・タップで次へ・Esc で閉じる・出た直後のタップの受け止め・動きを減らす設定）はオンライン版と同じ
+// js/ui/cutin.js（正本は shared/ui/cutin.js）。中身は views/cutin.js。
 // ・画面（#app）とは別の #cutin に出す（画面は後ろで出来上がっていて、消えたらすぐ操作できる）
-// ・1つずつ順に出し、時間が来たら次へ。タップ（クリック）・Esc で残りもまとめて閉じる
-// ・出た直後の 0.4 秒のタップは無視する（前の画面のボタンを連打したときに、すぐ閉じてしまわないように）
-// ・「動きを減らす」設定の端末では、動かさずに1つ1秒だけ出す
-// ・文は読み上げにも流す（#cutin 自体は aria-hidden）。効果音は SFX（音 OFF なら鳴らない）
+// ・この版は時間制限が無いので、長さは js/ui/parts.js の CUTIN_MS（オンライン版のサーバーと同じ値）
 import { SFX } from "./sfx.js";
 import { announce } from "./ui.js";
-
-const TAP_GUARD_MS = 400;
-const REDUCED_MS = 1000;
+import { createCutin } from "./ui/cutin.js";
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let queue = [];
-let timer = null;
-let shownAt = 0;
-let onDone = null;
-let solid = false;
+const ctl = createCutin({
+  box: () => document.getElementById("cutin"),
+  sfx: SFX,
+  announce,
+  reduced: reducedMotion
+});
 
-function el() {
-  return document.getElementById("cutin");
-}
+export function cutinActive() { return ctl.active(); }
 
-export function cutinActive() {
-  const c = el();
-  return !!c && !c.hidden;
-}
-
-function showNext() {
-  const c = el();
-  clearTimeout(timer);
-  timer = null;
-  const item = queue.shift();
-  if (!c || !item) { finish(); return; }
-  const still = reducedMotion();
-  c.className = "cutin" + (item.kind === "round" ? " round-cut" : "") + (solid ? " solid" : "") + (still ? " still" : "");
-  c.innerHTML = '<div class="cutin-body">' + item.html + '</div><div class="cutin-skip">タップで閉じる</div>';
-  c.hidden = false;
-  shownAt = performance.now();
-  SFX.cutin();
-  announce(item.text);
-  timer = setTimeout(showNext, still ? REDUCED_MS : item.ms);
-}
-
-function finish() {
-  clearTimeout(timer);
-  timer = null;
-  queue = [];
-  const c = el();
-  if (c) {
-    c.hidden = true;
-    c.innerHTML = "";
-  }
-  const fn = onDone;
-  onDone = null;
-  if (fn) fn();
-}
-
-// items：views/cutin.js の themeCutin()・roundCutin() の戻り値の配列。done：全部閉じた後に呼ぶ
+// items：views/cutin.js の themeCutin()・roundCutin()・revealCutin() の戻り値の配列。done：全部閉じた後に呼ぶ
 // opts.solid：地を塗りつぶす（後ろが「端末を渡す」画面のとき、重ねて見せない）
-export function playCutins(items, done, opts = {}) {
-  closeCutins({ silent: true });
-  solid = !!opts.solid;
-  queue = items.slice();
-  onDone = done || null;
-  showNext();
-}
+export function playCutins(items, done, opts = {}) { ctl.play(items, done, opts); }
 
 // silent：次のカットインを出す前の片付け（閉じた後の処理は呼ばない）
-export function closeCutins({ silent = false } = {}) {
-  if (silent) onDone = null;
-  if (!cutinActive() && !queue.length) { if (!silent) finish(); return; }
-  finish();
-}
+export function closeCutins({ silent = false } = {}) { ctl.close({ silent }); }
 
-// main.js がタップ・Esc で呼ぶ。出た直後なら何もしない（戻り値：閉じたか）
-export function dismissCutinByUser() {
-  if (!cutinActive()) return false;
-  if (performance.now() - shownAt < TAP_GUARD_MS) return true;   // 受け止めるが閉じない
-  finish();
-  return true;
-}
+// main.js がタップ・Enter・Space で呼ぶ：次へ（出た直後は受け止めるだけ）。戻り値：受け止めたか
+export function dismissCutinByUser() { return ctl.next(); }

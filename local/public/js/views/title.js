@@ -2,6 +2,7 @@
 import { esc } from "../shared/text.js";
 import { state, deckCounts, NAME_MAX_LEN } from "../state.js";
 import { n } from "./parts.js";
+import * as UI from "../ui/parts.js";
 
 const TERMS_URL = "https://n-cho-1-tan-online.pages.dev/terms.html";
 const SOURCE_VIDEO_URL = "https://www.youtube.com/watch?v=XOJwDgUwL_M";
@@ -38,17 +39,7 @@ export function viewTitle() {
     "</div>" +
 
     // はじめての人の入口（遊び方ガイドを開く）と、3つの流れの要約
-    '<section class="guide-entry-wrap" aria-label="はじめての人へ">' +
-      '<button type="button" class="guide-entry" data-action="open-guide">' +
-        '<span class="ge-icon" aria-hidden="true">🔰</span>' +
-        '<span>はじめての人へ　30秒で分かる遊び方<span class="ge-sub">お題 → 長所を選ぶ → みんなで投票、の3ステップ</span></span>' +
-      "</button>" +
-      '<ol class="steps-mini">' +
-        "<li><b>1</b>テーマと短所が出る</li>" +
-        "<li><b>2</b>許せる長所を選ぶ<br>（少ないほど強い）</li>" +
-        "<li><b>3</b>一番許せる人に投票</li>" +
-      "</ol>" +
-    "</section>" +
+    UI.guideEntry() +
 
     '<div class="panel">' +
       segGroup("label-mode", "モード選択", [

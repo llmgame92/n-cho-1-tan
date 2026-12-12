@@ -11,8 +11,14 @@ import {
 test.use({ baseURL: LOCAL_URL });
 
 const hint = page => page.getByRole("note", { name: "はじめての人へのヒント" });
-const themeChip = page => page.getByText(/^.+ テーマ：.+$/).first();
-// 出ているカットインの中身（「タップで閉じる」の親）
+// テーマの行（回戦の帯と短所のカードの間の独立した1行。短所のカードの中には入れない。オンライン版と同じ）
+const themeChip = page => page.locator("#game-top").getByText(/^.+ テーマ：.+$/).first();
+// テーマの行：短所のカードの外にあり、1行に収まって（折り返さず）、はみ出していない（省略もしない）
+const oneLineOutsideFlaw = el => {
+  const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
+  return !el.closest(".flaw-mini") && el.getBoundingClientRect().height < lh * 1.6 && el.scrollWidth <= el.clientWidth + 1;
+};
+// 出ているカットインの中身（「タップで先へ」の親）
 const cutinBox = page => cutin(page).locator("..");
 
 async function startSolo(page, { joker = false } = {}) {
@@ -38,6 +44,10 @@ test("遊び方ガイド：初めて開いた人にだけ自動で1回出て、�
   await expect(guide.getByText("STEP 4 / 4")).toBeVisible();
   await expect(guide.getByRole("heading", { name: "ソロとデッキ編集" })).toBeVisible();
   await expect(guide.getByRole("button", { name: "📖 くわしいルール" })).toBeVisible();
+  // 見出し「🔰 遊び方ガイド」と STEP は切れずに見え、下の「1：テーマと短所 2：…」の行はもう無い
+  await expectInViewport(page, guide.getByRole("heading", { name: "🔰 遊び方ガイド" }));
+  await expectInViewport(page, guide.getByText("STEP 4 / 4"));
+  await expect(guide.getByText(/1：テーマと短所/)).toHaveCount(0);
   // Esc で閉じる
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
@@ -69,15 +79,18 @@ test("ソロ：テーマのカットインが出て自動で消え、段・テ�
   await openLocalTitle(page);
   await startSolo(page);
 
-  // テーマのカットイン（ソロは1回きりなので回戦のカットインは無い）。触らなくても消える
+  // テーマのカットイン（ソロは1回きりなので回戦のカットインは無い）。約5秒出て、触らなくても消える
   await expect(cutin(page)).toBeVisible();
+  const shownAt = Date.now();
   await expect(page.getByText("今回のテーマ", { exact: true })).toBeVisible();
   await expect(page.getByText("ソロ・1回きり", { exact: true })).toBeVisible();
-  await expect(cutin(page)).toBeHidden({ timeout: 5_000 });
+  await expect(cutin(page)).toBeHidden({ timeout: 8_000 });
+  expect(Date.now() - shownAt, "カットインは約5秒出る").toBeGreaterThan(3_500);
 
-  // 回戦の帯の代わりに今の段。短所のカードにテーマの札
+  // 回戦の帯の代わりに今の段。テーマは短所のカードの外の独立した1行
   await expect(page.getByText(/^長所を選ぶ／ソロ・1回きり$/)).toBeVisible();
   await expect(themeChip(page)).toBeVisible();
+  expect(await themeChip(page).evaluate(oneLineOutsideFlaw)).toBe(true);
   await expect(page.getByRole("button", { name: /^長所/ })).toHaveCount(10);
 
   // 初回だけのヒント
@@ -122,15 +135,15 @@ test("対戦：テーマ→第1回戦のカットインが続けて出て、タ�
   await page.getByRole("button", { name: "4人", exact: true }).click();
   await page.getByRole("button", { name: "対戦をはじめる（全3回戦）" }).click();
 
-  // テーマのカットイン（約2.5秒）→ 続けて第1回戦のカットイン。第1回戦の方をタップで閉じる
+  // テーマのカットイン（約5秒）→ 続けて第1回戦のカットイン。第1回戦の方をタップで閉じる
   await expect(cutinBox(page)).toContainText("今回のテーマ");
   await expect(cutinBox(page)).toContainText("全3回戦");
-  await expect(cutinBox(page)).toContainText("全3回戦　● ○ ○", { timeout: 5_000 });
+  await expect(cutinBox(page)).toContainText("全3回戦　● ○ ○", { timeout: 8_000 });
   await expect(cutinBox(page)).toContainText("第1回戦");
   await expect(cutinBox(page)).not.toContainText("今回のテーマ");
   await closeCutin(page);
   await expect(roundNow(page)).toHaveText("第1回戦／全3回戦");
-  const theme = /テーマ：(.+)$/.exec(await themeChip(page).innerText())[1];
+  const theme = /テーマ：(.+)$/.exec((await themeChip(page).textContent()).trim())[1];
 
   const roundsSeen = new Set();
   const cutinRounds = [];
@@ -160,7 +173,7 @@ test("対戦：テーマ→第1回戦のカットインが続けて出て、タ�
         // 決選投票は同票の人だけ。パス（出せるカードなし）の人は候補に入らない
         const runoff = (await p.getByText(/^決選投票：/).count()) > 0;
         if (runoff) expect(await picks.count()).toBeGreaterThanOrEqual(2);
-        else await expect(picks).toHaveCount(4 - (await p.getByRole("group", { name: "パスした人（投票の候補外）" }).locator(".pres-card").count()));
+        else await expect(picks).toHaveCount(4 - (await p.getByRole("radiogroup", { name: "回答" }).getByText("投票の候補から外れます").count()));
         await expect(p.getByRole("button", { name: "投票する回答をタップして選んでください" })).toBeDisabled();
         await clickUntil(picks.last(), async () => (await picks.last().getAttribute("aria-checked")) === "true");
         await expectInViewport(p, p.getByRole("button", { name: /に投票する$/ }));
@@ -178,7 +191,7 @@ test("対戦：テーマ→第1回戦のカットインが続けて出て、タ�
   // 投票のヒントは最初の1回だけ
   expect(voteScreens).toBeGreaterThanOrEqual(3);
   expect(voteHints).toBe(1);
-  await expect(page.getByText(/^全3回戦／終了$/)).toBeVisible();
+  await expect(page.getByText(/^最終結果／全3回戦$/)).toBeVisible();
   await expectInViewport(page, page.getByRole("button", { name: "もう一度遊ぶ" }));
 });
 
@@ -223,7 +236,7 @@ test("キーボードが開いたとき（見える高さが縮んだとき）�
 
   // キーボードを閉じる（高さを戻してフォーカスを外す）と、ボタンはまた画面の中に固定される
   await page.setViewportSize(vp);
-  await page.getByRole("heading", { name: "手札10枚から相殺できる長所を選択" }).click();
+  await page.getByRole("heading", { name: "あなたの手札" }).click();
   await expectInViewport(page, submit);
 });
 
@@ -300,7 +313,7 @@ test("対戦（人間2人）：端末を渡す画面で誰に渡すかが分か�
     jokerRound: 0,
     onScreen: async (kind, p) => {
       if (kind !== "turn") return;
-      limits.push([await currentRound(p), await p.locator("#app .limit-note").innerText()]);
+      limits.push([await currentRound(p), await p.locator("#app").getByText(/^(あと\d回戦あるので|最終回戦なので)/).innerText()]);
     }
   });
   const byRound = Object.fromEntries(limits.map(([r, t]) => [r, t]));
@@ -335,8 +348,10 @@ test("対戦：パスした人は投票で「パス」と出て、候補（選�
   await clickUntil(voteBtn, async () => !(await voteBtn.isVisible()));
   const picks = page.getByRole("radio");
   await expect(picks).toHaveCount(2);
-  const passGroup = page.getByRole("group", { name: "パスした人（投票の候補外）" });
-  await expect(passGroup.getByText("パス（出せるカードなし）")).toHaveCount(2);
+  // パスした人は同じ一覧に、選べない形で「パス」と出る（オンライン版と同じ）
+  const answers = page.getByRole("radiogroup", { name: "回答" });
+  await expect(answers.getByText("パス（出せるカードなし）")).toHaveCount(2);
+  await expect(answers.getByText("投票の候補から外れます")).toHaveCount(2);
   // パスした「あなた」も投票できる
   await clickUntil(picks.first(), async () => (await picks.first().getAttribute("aria-checked")) === "true");
   const cast = page.getByRole("button", { name: /に投票する$/ });
@@ -377,3 +392,63 @@ for (const [label, passIdx, expected] of [
     await expect(page.getByRole("heading", { name: "◆ この回は投票なし" })).toBeVisible();
   });
 }
+
+// N長2短：全員の提出の後（全員の回答を開いたとき）、オンライン版と同じ「伏せられた短所②をオープン…」の演出を出してから投票へ
+async function startBlackjackMulti(page) {
+  await openLocalTitle(page);
+  await page.getByRole("button", { name: "対戦モード（2〜4人）" }).click();
+  await page.getByRole("button", { name: "N長2短（ブラックジャック）" }).click();
+  await page.getByRole("button", { name: "対戦をはじめる（全3回戦）" }).click();
+  await closeCutin(page);
+  const show = page.getByRole("button", { name: /^.+ です。手札を見る$/ });
+  if (await show.isVisible()) await clickUntil(show, async () => !(await show.isVisible()));
+  await expect(page.getByText("◆ 短所 ②（裏向き） ◆")).toBeVisible();
+  // 短所のカードが2枚でも、テーマはカードの外の1行
+  expect(await themeChip(page).evaluate(oneLineOutsideFlaw)).toBe(true);
+  await selectHandCard(usableHandCards(page).first());
+  const submit = page.getByRole("button", { name: "この1枚で決定する", exact: true });
+  await clickUntil(submit, async () => !(await submit.isVisible()));
+}
+
+test("対戦（N長2短）：全員の提出の後、裏向きのカード→めくって表の演出が約5秒出て、そのあと投票へ進める", async ({ page }) => {
+  await startBlackjackMulti(page);
+  await expect(cutinBox(page)).toContainText("伏せられた短所②をオープン…");
+  const t0 = Date.now();
+  const card = page.locator("#cutin .reveal-card");
+  await expect(card).not.toHaveClass(/open/);
+  // 裏のあいだは、上の段の短所②も裏のまま・投票へ進むボタンはまだ無い
+  await expect(page.locator("#game-top").getByText("◆ 短所 ②（裏向き） ◆")).toBeAttached();
+  await expect(page.getByRole("button", { name: "全員で多数決投票へ進む" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "🃏 2つ目の短所をめくる" })).toHaveCount(0);
+  await expect(card).toHaveClass(/open/, { timeout: 4_000 });
+  expect(Date.now() - t0).toBeGreaterThan(1_200);
+  await expect(cutinBox(page)).toContainText("短所 ②（オープン）");
+  await expect(cutin(page)).toBeHidden({ timeout: 6_000 });
+  expect(Date.now() - t0, "めくる演出は全体で約5秒").toBeGreaterThan(4_000);
+  await expect(page.locator("#game-top").getByText("短所 ②（オープン）")).toBeVisible();
+  await expectInViewport(page, page.getByRole("button", { name: "全員で多数決投票へ進む", exact: true }));
+});
+
+test("対戦（N長2短）：めくる演出はタップで先へ（裏のあいだはすぐめくり、表のあいだは閉じる）", async ({ page }) => {
+  await startBlackjackMulti(page);
+  await expect(cutinBox(page)).toContainText("伏せられた短所②をオープン…");
+  const card = page.locator("#cutin .reveal-card");
+  await page.waitForTimeout(500);   // 出た直後のタップは受け止めるだけ
+  await cutin(page).click();
+  await expect(card).toHaveClass(/open/);
+  await page.waitForTimeout(500);
+  await cutin(page).click();
+  await expect(cutin(page)).toBeHidden();
+  await expect(page.locator("#game-top").getByText("短所 ②（オープン）")).toBeVisible();
+});
+
+test("動きを減らす設定（N長2短）：めくる演出は動かさず、裏 → 表を切り替えるだけ", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startBlackjackMulti(page);
+  await expect(cutinBox(page)).toContainText("伏せられた短所②をオープン…");
+  const running = await page.locator("#cutin").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" && a.effect && a.effect.getTiming().duration > 1).length);
+  expect(running).toBe(0);
+  await expect(page.locator("#cutin .reveal-card")).toHaveClass(/open/, { timeout: 4_000 });
+  await closeCutin(page);
+  await expect(page.locator("#game-top").getByText("短所 ②（オープン）")).toBeVisible();
+});

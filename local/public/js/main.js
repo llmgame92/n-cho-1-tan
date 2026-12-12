@@ -13,7 +13,7 @@ import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
 import { render, inputLocked, refreshSoloOutputs, renderGuideBody, initLayout } from "./render.js";
 import { showToast, openDialog, closeDialog, handleDialogClosed, answerConfirm, noteActivation, onDialogClose } from "./ui.js";
-import { cutinActive, dismissCutinByUser } from "./cutin.js";
+import { closeCutins, cutinActive, dismissCutinByUser } from "./cutin.js";
 import { GUIDE_PAGES } from "./views/guide.js";
 import { esc } from "./shared/text.js";
 import {
@@ -38,11 +38,12 @@ function openGuide() {
 }
 function guideGo(delta) {
   const next = state.ui.guidePage + delta;
-  if (next < 0 || next >= GUIDE_PAGES.length) return;
+  // 最後のページの「はじめる」（guide-next）で閉じる（オンライン版と同じ）
+  if (next >= GUIDE_PAGES.length) { saveGuideSeen(); closeDialog("guide-modal"); return; }
+  if (next < 0) return;
   SFX.select();
   state.ui.guidePage = next;
-  const last = next === GUIDE_PAGES.length - 1;
-  renderGuideBody({ focus: delta > 0 ? (last ? '[data-action="close-dialog"]' : '[data-action="guide-next"]') : (next === 0 ? '[data-action="guide-next"]' : '[data-action="guide-prev"]') });
+  renderGuideBody({ focus: delta > 0 || next > 0 ? (delta > 0 ? '[data-action="guide-next"]' : '[data-action="guide-prev"]') : '[data-action="guide-next"]' });
 }
 // 閉じたら（はじめる・×・枠の外・Esc のどれでも）「見た」と残し、次からは自動で開かない。
 // close イベントは閉じた後に遅れて届くので、閉じる操作の時点でも残す（すぐ読み込み直されても残るように）
@@ -163,7 +164,7 @@ function lockedTarget(el) {
 let pointerDownOnBackdrop = null;
 
 function onClick(e) {
-  // カットイン：タップで閉じる（後ろの画面のボタンは押さない）
+  // カットイン：タップで次へ（後ろの画面のボタンは押さない。オンライン版と同じ）
   if (e.target instanceof Element && e.target.closest("#cutin")) {
     e.preventDefault();
     dismissCutinByUser();
@@ -191,9 +192,12 @@ function initEvents() {
     pointerDownOnBackdrop = e.target instanceof HTMLDialogElement ? e.target : null;
     if (SFX.enabled) SFX.ensure();   // 効果音は、ページに触れた後でないと鳴らせない
   }, { passive: true, capture: true });
+  // カットインが出ているあいだのキー：Esc で残りもまとめて閉じる、Enter・Space で次へ（オンライン版と同じ）。後ろの画面のボタンに届かないよう、先に受け取る
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && cutinActive() && !document.querySelector("dialog[open]")) dismissCutinByUser();
-  });
+    if (!cutinActive() || document.querySelector("dialog[open]")) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCutins(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); dismissCutinByUser(); }
+  }, true);
   document.addEventListener("input", e => {
     const el = e.target.closest && e.target.closest("[data-action]");
     const fn = el && ACTIONS.input[el.dataset.action];

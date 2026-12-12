@@ -1,7 +1,7 @@
 // N長1短ゲーム（1台で遊ぶ版）: 画面の描き直し。状態（state.js）から上の帯・本体・下の帯を毎回作り直す。
 //
 // 対戦中・ソロの画面は3段（body.shell。クラス名は設計書の mockup.html にそろえている）：
-//   上（固定）：上の帯（#topbar）＋回戦の帯とテーマつきの短所（#game-top.fixed-top）
+//   上（固定）：上の帯（#topbar）＋回戦の帯・テーマの行・短所のカード（#game-top.fixed-top）
 //   真ん中   ：#app.scroll。ここだけスクロールする。下に続きがあれば、下端をぼかして「↓ 手札はあとN枚」の札（#more-hint の .more）
 //   下（固定）：その画面で押すボタン（#sticky-bar.action-bar。iPhone の下端の余白を足す）
 // キーボードが開いたとき（入力欄にフォーカスがあり、visualViewport が大きく縮んだとき）と、画面の高さが低いときは、
@@ -21,7 +21,8 @@ import { viewSoloTurn, viewSoloResult } from "./views/solo.js";
 import { viewCover, viewAllSet, viewTurn, viewReveal, viewVoteCover, viewVote, viewTally, viewFinal } from "./views/multi.js";
 import { viewDeckBody } from "./views/deck.js";
 import { viewGameTop, viewActionBar } from "./views/frame.js";
-import { viewGuideBody } from "./views/guide.js";
+import { topbarInner } from "./ui/parts.js";
+import { viewGuideBody, viewGuideFoot } from "./views/guide.js";
 
 const INPUT_LOCK_MS = 400;
 
@@ -67,21 +68,13 @@ export function inputLocked() {
 // ---------------------------------------------------------------------------
 function topbarHtml() {
   const isTitle = state.phase === "title";
-  return (
-    '<div class="topbar-inner">' +
-      '<div class="topbar-left">' +
-        (!isTitle ? '<button type="button" class="btn subtle" data-action="go-title">← タイトル</button>' : "") +
-        // タイトル画面では本文の大きな題字が h1。ほかの画面ではこの小さな題字を h1 にする
-        (isTitle ? '<span class="brand-mini">◆ N長1短ゲーム</span>' : '<h1 class="brand-mini">◆ N長1短ゲーム</h1>') +
-      "</div>" +
-      '<div class="topbar-right">' +
-        '<button type="button" class="btn subtle" data-action="open-guide">🔰 遊び方</button>' +
-        '<button type="button" class="sound-btn' + (SFX.enabled ? "" : " off") + '" data-action="toggle-sound" aria-pressed="' + (SFX.enabled ? "true" : "false") + '">' +
-          (SFX.enabled ? "🔊 音 ON" : "🔇 音 OFF") +
-        "</button>" +
-      "</div>" +
-    "</div>"
-  );
+  // オンライン版と同じ部品（js/ui/parts.js）。タイトル画面では本文の大きな題字が h1。ほかの画面ではこの小さな題字を h1 にする
+  return '<div class="topbar-inner">' + topbarInner({
+    back: isTitle ? null : { action: "go-title", label: "タイトル" },
+    brandHtml: "◆ N長1短ゲーム",
+    brandTag: isTitle ? "span" : "h1",
+    sound: SFX.enabled
+  }) + "</div>";
 }
 
 function stickyBarHtml() {
@@ -131,7 +124,7 @@ export function updateMoreHint() {
   // 下の余白（ぼかしの分）は数えず、最後の中身が見えている所より下にはみ出しているか
   if (!shell || !last || last.getBoundingClientRect().bottom <= bottom) { hint.hidden = true; return; }
   const below = sel => Array.from(app.querySelectorAll(sel)).filter(el => el.getBoundingClientRect().bottom > bottom).length;
-  let text = "↓ 続きがあります";
+  let text = "↓ 下に続きがあります";   // オンライン版と同じ文
   if (state.phase === "solo_turn" || state.phase === "turn") {
     const k = below(".hand-grid .card-btn");
     if (k > 0) text = "↓ 手札はあと" + k + "枚";
@@ -247,22 +240,19 @@ export function renderDeckBody(opts = {}) {
 
 // 遊び方ガイドの中身だけを描き直す（ページを送ったら、送るボタンにフォーカスを置き直す）
 export function renderGuideBody(opts = {}) {
-  const body = document.getElementById("guide-modal-body");
-  if (!body) return;
-  const key = opts.focus || (body.contains(document.activeElement) ? focusKey(document.activeElement) : null);
+  const body = document.getElementById("guide-body");
+  const foot = document.getElementById("guide-foot");
+  if (!body || !foot) return;
+  const dlg = body.closest("dialog");
+  const key = opts.focus || (dlg && dlg.contains(document.activeElement) ? focusKey(document.activeElement) : null);
   body.innerHTML = viewGuideBody();
-  if (key && !focusByKey(key, body)) focusByKey('[data-action="guide-next"]', body) || focusByKey('[data-action="close-dialog"]', body);
+  body.scrollTop = 0;
+  foot.innerHTML = viewGuideFoot();
+  if (key && !focusByKey(key, dlg)) focusByKey('[data-action="guide-next"]', dlg);
 }
 
 // 描いた後に DOM を触るもの
 function afterRender() {
-  // めくった直後：表向きで描いてから、次のフレームで裏返す（動きを見せる）
-  const flip = document.querySelector("[data-flip-pending]");
-  if (flip) {
-    state.ui.flipPending = false;
-    void flip.offsetWidth;
-    requestAnimationFrame(() => flip.classList.add("flipped"));
-  }
   // 開票のバー：0 から伸ばす（幅は CSSOM で入れる。style 属性は CSP で使えない）
   const bars = document.querySelectorAll(".bar-fill[data-pct]");
   if (bars.length) {
