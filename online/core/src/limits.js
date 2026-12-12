@@ -16,7 +16,7 @@ export const RULE_CHOICES = ["normal", "blackjack"]; // normal = N長1短、blac
 export const SELECT_SEC_CHOICES = [60, 90, 120]; // 長所を選ぶ時間（ホストが選べる値）
 export const HAND_SIZE = 10;                     // 配る手札の枚数
 export const HAND_SIZE_JOKER = 9;                // JOKER ありのときの手札（＋JOKER 1枚）
-export const CUSTOM_SEC = 30;                    // 自作カードを入れる時間（秒）
+export const CUSTOM_SEC = 60;                    // 自作カードを入れる時間（秒）。全員が出し終えたら待たずに次へ進む（phases.js の advanceIfReady）
 export const TALLY_SEC = 12;                     // 開票を見せてから自動で次へ進むまで（秒）
 
 // --- 時間（ミリ秒）。room.js・matchmaker.js が timingFrom(env) で読む ---

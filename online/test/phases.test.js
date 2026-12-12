@@ -9,7 +9,7 @@ import {
 } from "../core/src/phases.js";
 import { contradictionsOf, isContradicting, customFlawLimit, customFlawsLeft, flawsNeeded } from "../core/src/rules.js";
 import { viewFor } from "../core/src/view.js";
-import { NAME_MAX_LEN, TIMING, KICK_BAN_MAX } from "../core/src/limits.js";
+import { NAME_MAX_LEN, TIMING, KICK_BAN_MAX, CUSTOM_SEC } from "../core/src/limits.js";
 import { STRENGTHS, CONTRADICTIONS } from "../core/src/data.js";
 
 const T0 = 1_700_000_000_000;
@@ -269,6 +269,31 @@ test("M1：待つ人が0人なら段階を早送りしない（締め切りで�
   assert.equal(st.status, "select");
   assert.equal(advanceIfReady(st, T0, new Set()), false, "CPU だけ出していても早送りしない");
   assert.equal(st.status, "select");
+});
+
+// --- 自作カードの時間（はじめての人が迷わないための改善 H）------------------------------
+test("自作カード：締め切りは60秒。全員が出していなければ60秒の直前までは進まず、60秒で進む", () => {
+  assert.equal(CUSTOM_SEC, 60);
+  assert.equal(TIMING.customMs, 60 * 1000);
+  const { st, ps } = room(2, 0);
+  startCustom(st, T0);
+  assert.equal(st.deadline, T0 + 60 * 1000);
+  submitCustom(st, ps[0].id, []);
+  assert.equal(onDeadline(st, T0 + 60 * 1000 - 1, TIMING), false, "60秒より前は締め切りで進めない");
+  assert.equal(advanceIfReady(st, T0 + 30 * 1000, humans(st)), false, "まだ出していない人がいる");
+  assert.equal(st.status, "custom");
+  assert.equal(onDeadline(st, T0 + 60 * 1000, TIMING), true);
+  assert.equal(st.status, "select");
+});
+
+test("自作カード：全員が出し終えたら、60秒を待たずにすぐ次（長所を選ぶ）へ進む", () => {
+  const { st, ps } = room(2, 1);
+  startCustom(st, T0);
+  submitCustom(st, ps[0].id, [{ kind: "strength", text: "早出し" }]);
+  submitCustom(st, ps[1].id, []);
+  assert.equal(advanceIfReady(st, T0 + 2000, humans(st)), true);
+  assert.equal(st.status, "select");
+  assert.equal(st.round, 1);
 });
 
 // --- M2：ホストの引き継ぎ -----------------------------------------------------------
