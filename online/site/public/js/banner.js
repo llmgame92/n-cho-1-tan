@@ -1,6 +1,6 @@
 // N長1短 online の画面: 画面下のバナー（公式サーバーだけ）。
 
-import { IS_OFFICIAL } from "./config.js";
+import { BANNER_ENABLED, IS_OFFICIAL } from "./config.js";
 import { loadBannerClosedAt, saveBannerClosedAt } from "./storage.js";
 
 const BANNER_HIDE_MS = 3 * 60 * 60 * 1000; // × を押したら、そのプレー中（3時間）は出さない
@@ -22,7 +22,7 @@ export function closeBanner() {
 }
 export function renderBanner() {
   let el = document.getElementById("pr-banner");
-  const show = IS_OFFICIAL && !bannerClosed();
+  const show = BANNER_ENABLED && IS_OFFICIAL && !bannerClosed();
   document.body.classList.toggle("has-banner", show);
   if (!show) { if (el) el.remove(); document.body.style.removeProperty("--pr-h"); return; }
   if (el) return;

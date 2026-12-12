@@ -289,7 +289,7 @@ sh scripts/verify-deploy.sh
 - 販売・広告などで収益を得る使い方はしないでください。
 - 権利者の方からお申し出があった場合は、公開を止めてください。
 
-公式サーバー（n-cho-1-tan-online.pages.dev）のオンライン版の画面下には、YouTube チャンネル「LLM実験ノート」へのリンク（PR と表示。× で閉じられる）を1つ出しています（`online/site/public/js/banner.js`。免責事項の「6. お知らせ（PR）と外部リンク」）。
+公式サーバー（n-cho-1-tan-online.pages.dev）のオンライン版には、画面下に YouTube チャンネル「LLM実験ノート」へのリンク（PR と表示。× で閉じられる）を1つ出す仕組みがあります（`online/site/public/js/banner.js`。免責事項の「6. お知らせ（PR）と外部リンク」）。**いまは表示していません**（`online/site/public/js/config.js` の `BANNER_ENABLED = false`）。
 広告の配信網・追跡のスクリプトは使っておらず、ほかに広告はありません。このお知らせは公式サーバーだけに出し、自分でホストしたサーバーには出ません（`online/site/public/js/config.js` の `IS_OFFICIAL`）。
 
 ## 8. 履歴の読み方

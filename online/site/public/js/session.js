@@ -145,6 +145,14 @@ export function startMatch() {
   S.queue = { waiting: 1, startAt: Date.now() + 20000 };
   render();
   scrollTop();
+  connectMatch(0);
+}
+
+// 待っている間に接続が切れたとき（電波が一瞬途切れたなど）は、タイトルへ戻す前に MATCH_RETRIES 回までつなぎ直す。
+// サーバーは閉じた接続を組に入れないので、つなぎ直しても二重には数えられない（core/src/matchmaker.js）。
+const MATCH_RETRIES = 2;
+const MATCH_RETRY_MS = 1000;
+function connectMatch(attempt) {
   net.connect("/api/match", "match", {
     onOpen() { net.send({ type: "hello", name: S.name }); },
     onMessage(m) {
@@ -170,6 +178,12 @@ export function startMatch() {
       if (ev.code === 4010) { showPaused(null); return; }
       if (!ev.opened && await goDownIfUnavailable()) return;
       if (S.screen !== "queue") return;
+      // サーバーが理由をつけて閉じたとき（4000・4008 など）はつなぎ直さない。理由なく切れたとき（1001・1005・1006）だけ
+      if (ev.opened && attempt < MATCH_RETRIES && [1001, 1005, 1006].includes(ev.code)) {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => { if (!stopped && S.screen === "queue") connectMatch(attempt + 1); }, MATCH_RETRY_MS);
+        return;
+      }
       showToast("マッチングの接続が切れました。もう一度お試しください");
       backToTitle();
     }

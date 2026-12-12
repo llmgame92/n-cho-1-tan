@@ -8,6 +8,8 @@ export const TERMS_URL = "terms.html";
 export const CREDIT_URL = "https://www.youtube.com/watch?v=XOJwDgUwL_M";
 export const OFFICIAL_HOST = "n-cho-1-tan-online.pages.dev";
 export const OFFICIAL_URL = "https://" + OFFICIAL_HOST + "/";
+// PR バナーを出すか。仕組み（banner.js）は残したまま、いまは表示しない（出すときは true にする。公式サーバーだけに出る）
+export const BANNER_ENABLED = false;
 // 公式サーバーか（自分で立てたサーバーではバナーを出さず、有志のサーバーである旨を出す）
 export const IS_OFFICIAL = location.hostname === OFFICIAL_HOST || location.hostname.endsWith("." + OFFICIAL_HOST);
 

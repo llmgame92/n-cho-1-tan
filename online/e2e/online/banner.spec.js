@@ -13,11 +13,18 @@ test.use({ baseURL: ONLINE_URL });
 const banner = page => page.getByRole("complementary", { name: "お知らせ（PR）" });
 const communityNote = page => page.getByText(/これは有志が立てたサーバーです/);
 
-async function serveOfficialHostLocally(context, guard) {
+async function serveOfficialHostLocally(context, guard, { bannerOn = false } = {}) {
   guard.allowHost(OFFICIAL_ONLINE_HOST);
   await context.route(`https://${OFFICIAL_ONLINE_HOST}/**`, async route => {
     const u = new URL(route.request().url());
     const response = await route.fetch({ url: ONLINE_URL + u.pathname + u.search });
+    // いまは表示を止めている（config.js の BANNER_ENABLED = false）。仕組みが動くことは、試験の中だけ true にして確かめる
+    if (bannerOn && u.pathname === "/js/config.js") {
+      const body = (await response.text()).replace("export const BANNER_ENABLED = false;", "export const BANNER_ENABLED = true;");
+      if (!body.includes("BANNER_ENABLED = true;")) throw new Error("config.js に BANNER_ENABLED = false; が見つかりません");
+      await route.fulfill({ response, body });
+      return;
+    }
     await route.fulfill({ response });
   });
 }
@@ -30,8 +37,16 @@ test("手元のサーバーでは PR バナーを出さず、有志のサーバ�
   await expect(banner(page)).toHaveCount(0);
 });
 
-test("公式のホスト名では PR バナーが出て、× で閉じると読み込み直しても出ない（別の人には出る）", async ({ page, newPlayer, guard }) => {
+test("公開中の設定（BANNER_ENABLED = false）では、公式のホスト名でも PR バナーを出さない", async ({ page, guard }) => {
   await serveOfficialHostLocally(page.context(), guard);
+  await page.goto(`https://${OFFICIAL_ONLINE_HOST}/`);
+  await expect(titleHeading(page)).toBeVisible();
+  await expect(communityNote(page)).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("表示を有効にすると、公式のホスト名では PR バナーが出て、× で閉じると読み込み直しても出ない（別の人には出る）", async ({ page, newPlayer, guard }) => {
+  await serveOfficialHostLocally(page.context(), guard, { bannerOn: true });
   await page.goto(`https://${OFFICIAL_ONLINE_HOST}/`);
   await expect(titleHeading(page)).toBeVisible();
   await expect(communityNote(page)).toHaveCount(0);
@@ -46,7 +61,7 @@ test("公式のホスト名では PR バナーが出て、× で閉じると読�
 
   // 閉じた記録はそのブラウザにだけ残る。別の人（別のコンテキスト）には出る
   const other = await newPlayer();
-  await serveOfficialHostLocally(other.context(), guard);
+  await serveOfficialHostLocally(other.context(), guard, { bannerOn: true });
   await other.goto(`https://${OFFICIAL_ONLINE_HOST}/`);
   await expect(banner(other)).toBeVisible();
 });
