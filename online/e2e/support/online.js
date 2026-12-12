@@ -89,7 +89,7 @@ export const usableHandCards = page => page.getByRole("button", { name: /^長所
 export const jokerCard = page => page.getByRole("button", { name: /^👑 JOKER/ });
 export const handHeading = page => page.getByText("あなたの手札", { exact: true });
 // JOKER の文の欄。見た目のラベルは「👑 JOKER：オリジナル長所を入力」だが、読み上げの名前は aria-label の方
-export const jokerInput = page => page.getByRole("textbox", { name: "JOKER の長所（30文字まで）" });
+export const jokerInput = page => page.getByRole("textbox", { name: "👑 JOKER：オリジナル長所を入力（30文字まで）" });
 
 // 長所を選んで決定する。useJoker が文字列なら JOKER をその文で出す
 export async function chooseAndSubmit(page, { useJoker } = {}) {
