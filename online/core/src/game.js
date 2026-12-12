@@ -1,16 +1,16 @@
 // N長1短 online のゲーム進行。部屋（Durable Object）から呼ばれる純粋な関数の集まり。
 // 状態はすべてサーバーが持ち、各プレイヤーには viewFor() で「その人が見てよいものだけ」を返す。
+// （他人の手札・提出前のカード・token は渡さない。投票先は開票のあとだけ）
+// 人が入れた文（名前・自作カード・JOKER の文）は cleanText() を通す：NFKC・制御文字と URL の削除・一部の言葉の伏せ字・文字数の上限。
 import {
   POSITIONS, FLAWS, STRENGTHS, CONTRADICTIONS, JOKER_IDEAS, HEAVY_FLAWS, STRONG_KEYWORDS
 } from "./data.js";
 
+import { MAX_PLAYERS, CUSTOM_MAX, CARD_MAX_LEN, NAME_MAX_LEN } from "./limits.js";
+
 export const VERSION = "v0.0.1";
-export const MAX_PLAYERS = 4;
-export const CUSTOM_SEC = 30;
-export const CUSTOM_MAX = 3;
-export const CARD_MAX_LEN = 30;
-export const NAME_MAX_LEN = 12;
-export const TALLY_SEC = 12;
+export const CUSTOM_SEC = 30;   // 自作カードを入れる時間
+export const TALLY_SEC = 12;    // 開票を見せてから自動で次へ進むまで
 export const DEFAULT_SETTINGS = { rule: "normal", joker: false, selectSec: 90, voteSec: 45, rounds: 3 };
 
 // ---------------------------------------------------------------------------

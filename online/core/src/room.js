@@ -1,13 +1,18 @@
-// 1部屋 = 1 Durable Object。WebSocket はハイバネーションで受け、状態は毎回保存する。
+// 1部屋 = 1 Durable Object（GameRoom）。WebSocket はハイバネーションで受け、状態は毎回保存する。
+// 保存するのは部屋の状態 1件（キー "st"）だけ。誰もつながらないまま IDLE_CLOSE_MS たつと alarm() で消す。
+// 受け取るメッセージ：rename / settings / deck / addCpu / kick / start / custom / select / vote / ready / leave（それ以外は無視）。
+//   ・長さが MAX_MSG_CHARS を超えるもの・JSON でないもの・つながりに紐づく参加者がいないものは読まない
+//   ・ホストだけの操作（settings / deck / addCpu / kick / start）は hostId で確かめる
+//   ・値の範囲（ルール名・秒数・カード番号・投票先など）は、ここと game.js で決まった値だけを受け付ける
+// 1人ずつの回数制限は無い（WebSocket は Origin を index.js で確かめたあとにだけつながる）。
 import { DurableObject } from "cloudflare:workers";
 import {
   createRoom, addPlayer, removePlayer, startCustom, submitCustom, submitSelection, castVote,
-  advanceIfReady, onDeadline, viewFor, cleanText, deckShortage, MAX_PLAYERS, NAME_MAX_LEN
+  advanceIfReady, onDeadline, viewFor, cleanText, deckShortage
 } from "./game.js";
+import { MAX_PLAYERS, NAME_MAX_LEN } from "./limits.js";
 import { decodeDeck } from "./deckcode.js";
-
-const IDLE_CLOSE_MS = 20 * 60 * 1000;   // 誰もつながっていない部屋はこの時間で片付ける
-const MAX_MSG_BYTES = 20000;
+import { IDLE_CLOSE_MS, MAX_MSG_CHARS } from "./limits.js";
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
@@ -106,7 +111,7 @@ export class GameRoom extends DurableObject {
 
   async webSocketMessage(ws, raw) {
     if (!this.st) return;
-    if (typeof raw !== "string" || raw.length > MAX_MSG_BYTES) return;
+    if (typeof raw !== "string" || raw.length > MAX_MSG_CHARS) return;
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     const a = ws.deserializeAttachment();

@@ -1,11 +1,25 @@
-// 入口。/api/* だけを受け持つ（画面は Pages の静的配信）。
+// 入口（Worker の fetch）。/api/* だけを受け持つ（画面は Pages の静的配信。手元の npm run dev では assets から配る）。
+//
+// エンドポイントと、どこで何を確かめているか
+//   GET  /api/health            稼働確認。どこからでも読める（CORS *）。Origin の確認より前に返す。返すのは ok・app・version だけ。
+//   ---- ここから下は originOk()：Origin ヘッダが無いか、同じホスト・localhost・127.0.0.1 のときだけ通す（ほかは 403）----
+//   POST /api/servers/apply     みんなのサーバーへの掲載申し込み → board.js（IP ごとの回数制限・入力の検証）
+//   POST /api/contact           お問い合わせ → board.js（同上）
+//   GET  /api/admin/inbox       受付箱を読む（運営者用）。Authorization: Bearer <ADMIN_TOKEN> が一致しないと 403
+//   POST /api/admin/delete      受付箱から1件消す（運営者用）。同上
+//                               ADMIN_TOKEN は wrangler secret（手元は .dev.vars）で渡し、リポジトリには無い。未設定なら常に 403
+//   GET  /api/match (WebSocket) ランダムマッチの待ち合わせ → matchmaker.js
+//   POST /api/rooms             部屋を作る（コードはサーバーが決める）→ room.js /init
+//   GET  /api/rooms/<コード>      部屋があるか・人数 → room.js /info（コードの形は codes.js の isRoomCode で確かめる。違えば 400）
+//   GET  /api/rooms/<コード>/ws   部屋の WebSocket → room.js /ws（以降のメッセージの検証は room.js と game.js）
+//   それ以外                     404
+// Durable Objects の無料枠を超えると呼び出しが例外になるので、そのときは 503 {"ok":false,"error":"capacity"} を返す。
 import { newRoomCode, isRoomCode } from "./codes.js";
 export { GameRoom } from "./room.js";
 export { Matchmaker } from "./matchmaker.js";
 export { Board } from "./board.js";
 import { VERSION } from "./game.js";
-
-const APP_ID = "n-cho-1-tan-online";
+import { APP_ID } from "./appid.js";
 
 // 画面と同じ場所（自分で立てた場合も含む）と手元の確認用だけを受け付ける
 function originOk(request, url) {

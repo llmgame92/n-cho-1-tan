@@ -1,4 +1,4 @@
-// 元の『N長1短ゲーム』（1台版）のカードデータ。サーバーとクライアントで共有する
+// カードのデータ（1台版 local/public/js/data.js と同じ中身）。サーバーだけが使い、画面へは viewFor() で必要な分だけ渡す。
 export const POSITIONS = [
   {
     name: "採用面接",
@@ -140,8 +140,6 @@ export const CONTRADICTIONS = {
   "鼻くそを食べる": ["キモいことを絶対に言わない"],
   "何にも本気にならない": ["一緒に遊ぶときプランをめっちゃ考えてきてくれる", "率先して掃除する"]
 };
-
-export const JOKER_ID = "__JOKER__";
 
 export const JOKER_IDEAS = [
   "短所すら愛嬌に見える圧倒的な人柄",

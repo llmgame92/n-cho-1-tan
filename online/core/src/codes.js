@@ -1,4 +1,4 @@
-// 部屋コード。読み間違えやすい文字（0/O, 1/I/L）は使わない。
+// 部屋コード（5文字）。crypto.getRandomValues で作る。読み間違えやすい文字（0/O, 1/I/L）は使わない。
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export function newRoomCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(5));

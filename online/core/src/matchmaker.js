@@ -1,8 +1,10 @@
-// ランダムマッチの待ち合わせ。全体で1つだけの Durable Object。
+// ランダムマッチの待ち合わせ（Matchmaker）。全体で1つだけの Durable Object。保存するのは次の起床時刻（alarm）だけで、
+// 待っている人の名前と待ち始めた時刻は WebSocket の attachment に持つ。待っている間に送られてきたメッセージは読まない。
 // 4人そろえば即開始、2人以上なら PAIR_WAIT_MS で開始、1人なら SOLO_WAIT_MS で CPU を足して開始する。
 // どの場合も CPU で最低 MIN_TOTAL 人にそろえる（「相手がいなくて遊べない」を作らない）。
 import { DurableObject } from "cloudflare:workers";
-import { cleanText, NAME_MAX_LEN, MAX_PLAYERS } from "./game.js";
+import { cleanText } from "./game.js";
+import { NAME_MAX_LEN, MAX_PLAYERS } from "./limits.js";
 import { newRoomCode } from "./codes.js";
 
 const PAIR_WAIT_MS = 12 * 1000;
