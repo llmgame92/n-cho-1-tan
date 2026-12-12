@@ -164,6 +164,27 @@ npm test         # 単体テスト（node:test。追加の依存なし）
 
 `npm run dev` は `--ip 0.0.0.0` で起動するので、同じ Wi-Fi のほかの端末からも `http://（PC の IP アドレス）:8787` で入れます。管理用の受付箱を手元で試すときは、`online/core/.dev.vars` に `ADMIN_TOKEN=（好きな文字列）` を書きます（このファイルは git の管理外です）。
 
+### 通し試験（E2E）
+
+ブラウザで実際に遊ぶ流れを、Playwright で両方の版について確かめます。
+
+```
+cd online
+npm install
+npx playwright install   # 初回だけ。試験に使うブラウザ（chromium・firefox・webkit）を入れる
+npm run e2e              # オンライン版と1台で遊ぶ版の通し試験（3ブラウザ × スマホ幅・PC 幅）
+```
+
+- 試験は `online/e2e/`（`online/` がオンライン版、`local/` が1台で遊ぶ版、`support/` が共通の仕組み）、設定は `online/playwright.config.js` です。
+- `npm run e2e` が試験用のサーバーを自分で立てて、終わったら止めます。オンライン版は `wrangler dev`（`127.0.0.1:8790`。保存先は毎回の一時フォルダ）、1台で遊ぶ版は静的サーバー（`127.0.0.1:8798`）です。ポートは `E2E_ONLINE_PORT`・`E2E_LOCAL_PORT` で変えられます。
+- どの試験でも、画面の横のはみ出し・コンソールエラー・意図しない 4xx/5xx・外部ホストへの通信（実際には送らずに止める）を自動で確かめます。
+- 一部だけ動かすときは `npx playwright test --project=chromium-mobile` や `npx playwright test e2e/local`。失敗を調べるときは `--trace on` を付けます（既定では取りません）。
+- アプリの不具合で今は通らない試験は `test.fixme` にして、理由を試験の中に書いています。
+
+### CI
+
+`.github/workflows/ci.yml` で、push と pull request のたびに GitHub Actions が `npm ci` → `npm test` → `npx playwright install --with-deps` → `npm run e2e` を回します（Node 22・`online/` で実行）。デプロイはせず、秘密情報も使いません。失敗したときは、スクリーンショットと見張りの記録を成果物（`e2e-test-results`）に残します。
+
 ### 自分の Cloudflare にデプロイする
 
 手順は [online/README.md](online/README.md) の「B. 自分の Cloudflare に置く」にあります。要点だけ書くと次のとおりです。
