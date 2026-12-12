@@ -8,8 +8,8 @@ import { me } from "./actions.js";
 import { viewDown, viewQueue, viewTitle } from "./views/title.js";
 import { viewRoom } from "./views/room.js";
 
-export function openRuleModal() { SFX.select(); document.getElementById("rule-modal").classList.add("show"); }
-export function closeRuleModal() { SFX.deselect(); document.getElementById("rule-modal").classList.remove("show"); }
+export function openRuleModal() { SFX.select(); document.getElementById("rule-modal").classList.add("open"); }
+export function closeRuleModal() { SFX.deselect(); document.getElementById("rule-modal").classList.remove("open"); }
 
 export function toggleSound() {
   SFX.enabled = !SFX.enabled;
