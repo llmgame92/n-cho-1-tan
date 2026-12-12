@@ -16,6 +16,9 @@
 // 切断の猶予・ホストの引き継ぎ：phases.js の waitingFor()・hostTransferDue()。そのための時刻をアラームに入れる。
 // 保存するもの：部屋の状態 1件（"st"）。最後の人が切断してから idleCloseMs たつと deleteAll() で消す（つながっている人がいる間は消さない）。
 // ランダムマッチで作ったのに誰も来なかった部屋は、締め切りが来ても進めずに止めておく（誰も見ない対戦のために書き込まない）。
+// 停止モード（maintenance.js）：新しい接続・部屋の作成は 503。次にメッセージ・切断・アラームが届いた時点で、
+// その部屋につながっている全員に理由を送って 4010 で閉じる（ping は自動応答で Durable Object を起こさないため、
+// 起きたついでに全員を閉じる）。対戦は進めない（締め切りのアラームは付け直さず、誰もいなくなってから20分で片付けるだけ）。
 import { DurableObject } from "cloudflare:workers";
 import {
   createRoom, addPlayer, startCustom, isBanned, waitingFor, nobodyCame, hostAwaySince, hostTransferDue,
@@ -26,6 +29,7 @@ import { handleMessage, isKnownMessage } from "./handlers.js";
 import { isRoomCode } from "./codes.js";
 import { sha256Hex } from "./auth.js";
 import { isCapacityError } from "./errors.js";
+import { isMaintenance, maintenanceResponse, closeForMaintenance } from "./maintenance.js";
 import { MAX_PLAYERS, MAX_MSG_CHARS, MSG_PER_SEC, MSG_PER_MIN, PRE_HELLO_MAX_MSGS, timingFrom } from "./limits.js";
 
 const OPEN = 1; // WebSocket の readyState：つながっている
@@ -50,6 +54,7 @@ export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.timing = timingFrom(env);
+    this.maintenance = isMaintenance(env);
     this.st = null;
     this.alarmAt = null;            // 設定してあるアラームの時刻（無ければ null）
     this.chain = Promise.resolve(); // run() の順番待ち
@@ -99,7 +104,7 @@ export class GameRoom extends DurableObject {
       if (this.st) this.recordDisconnects(job);
       await fn(job);
       if (job.deleteRoom) { await this.deleteRoom(); return job; }
-      if (this.st) this.housekeeping(job);
+      if (this.st && !this.maintenance) this.housekeeping(job);
       changed = this.st !== null && JSON.stringify(this.st) !== before;
       // 下書き（quiet）は、下書きのほかに何も変わっていなければ、保存をまとめて後で・配信もしない
       if (changed && job.quiet && before !== null && withoutDrafts(JSON.parse(before)) !== withoutDrafts(this.st)) job.quiet = false;
@@ -172,7 +177,9 @@ export class GameRoom extends DurableObject {
     const t = this.timing;
     const sockets = this.socketIds(exclude);
     const times = [];
-    if (IN_GAME.includes(st.status) && st.deadline && !nobodyCame(st)) {
+    if (this.maintenance) {
+      if (sockets.size === 0) times.push(st.lastActive + t.idleCloseMs); // 停止モードでは片付けだけ
+    } else if (IN_GAME.includes(st.status) && st.deadline && !nobodyCame(st)) {
       times.push(st.deadline);
       for (const p of st.players) {
         if (p.isAI || !p.seen || sockets.has(p.id) || p.leftAt == null) continue;
@@ -181,8 +188,8 @@ export class GameRoom extends DurableObject {
       }
     }
     const away = hostAwaySince(st, sockets);
-    if (away !== null && sockets.size > 0) times.push(Math.max(now, away + t.hostGraceMs));
-    if (sockets.size === 0) times.push(st.lastActive + t.idleCloseMs);
+    if (!this.maintenance && away !== null && sockets.size > 0) times.push(Math.max(now, away + t.hostGraceMs));
+    if (!this.maintenance && sockets.size === 0) times.push(st.lastActive + t.idleCloseMs);
     let next = times.length ? Math.min(...times) : null;
     // 処理に失敗している間は間を空けてやり直す（過ぎた締め切りのまま、すぐ鳴り続けないように。
     // 例外は step() で受け止めるので、Cloudflare のアラームの自動の再試行は効かない）
@@ -231,6 +238,7 @@ export class GameRoom extends DurableObject {
   // ---------------------------------------------------------------------------
   async fetch(request) {
     const url = new URL(request.url);
+    if (this.maintenance) return maintenanceResponse();
 
     if (url.pathname === "/init" && request.method === "POST") {
       const body = await request.json().catch(() => null);
@@ -307,6 +315,7 @@ export class GameRoom extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
+    if (this.maintenance) { await this.maintenanceSweep(); return; }
     const a = ws.deserializeAttachment() || {};
     if (a.replaced) return; // 別の接続に置き換えた古い接続からのものは読まない
     if (this.tooMany(ws, a)) { closeWs(ws, 4008, "too many messages"); return; }
@@ -379,6 +388,7 @@ export class GameRoom extends DurableObject {
 
   async webSocketClose(ws) {
     closeWs(ws, 1000, "bye");
+    if (this.maintenance) { await this.maintenanceSweep(); return; }
     const a = ws.deserializeAttachment() || {};
     if (!a.pid || a.replaced) return; // hello の前・入れなかった・置き換えた接続は、何も変えない（保存も配信もしない）
     await this.run(() => {}, { exclude: ws }); // 切断の記録・猶予のアラーム・ほかの人への配信は step() が行う
@@ -386,10 +396,23 @@ export class GameRoom extends DurableObject {
 
   async webSocketError(ws) { await this.webSocketClose(ws); }
 
+  // 停止モード：つながっている全員に理由を送って 4010 で閉じ、その切断を記録する（そこから20分で片付ける）。
+  // 閉じるのは保存より前に直接行う（保存に失敗しても閉じる）。誰もいないまま20分たっていれば部屋を消す
+  maintenanceSweep() {
+    return this.run(job => this.sweepForMaintenance(job));
+  }
+  sweepForMaintenance(job) {
+    for (const { ws } of this.openSockets()) closeForMaintenance(ws);
+    if (!this.st) return;
+    this.recordDisconnects(job);
+    if (this.socketIds().size === 0 && job.now >= this.st.lastActive + this.timing.idleCloseMs) job.deleteRoom = true;
+  }
+
   async alarm() {
     this.alarmAt = null; // 鳴ったアラームはもう残っていない
     await this.run(job => {
       const st = this.st;
+      if (this.maintenance) { this.sweepForMaintenance(job); return; }
       if (!st) return;
       if (this.socketIds().size === 0 && job.now >= st.lastActive + this.timing.idleCloseMs) { job.deleteRoom = true; return; }
       if (!nobodyCame(st)) onDeadline(st, job.now, this.timing);

@@ -10,9 +10,11 @@
 //   ・組み分け（evaluate）は1つずつ順に行う。部屋を作るのを待つ間に次の組み分けが走っても同じ人を使わないよう、
 //     部屋を作る前に組の全員に matched の印を付ける。閉じた接続は組に入れない
 //   ・部屋を作れなかったら、組の全員に理由を送って 4000 で閉じる。例外は console.error に出し、少し後にやり直す
+// 停止モード（maintenance.js）：新しい接続は 503。次にメッセージ・切断・アラームが届いた時点で、待っている全員を 4010 で閉じる。組まない
 import { DurableObject } from "cloudflare:workers";
 import { cleanText } from "./text.js";
 import { createRoomObject } from "./rooms.js";
+import { isMaintenance, maintenanceResponse, closeForMaintenance } from "./maintenance.js";
 import { NAME_MAX_LEN, MAX_PLAYERS, MAX_MSG_CHARS, MIN_TOTAL, MSG_PER_SEC, PRE_HELLO_MAX_MSGS, timingFrom } from "./limits.js";
 
 const OPEN = 1; // WebSocket の readyState：つながっている
@@ -25,6 +27,7 @@ export class Matchmaker extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.timing = timingFrom(env);
+    this.maintenance = isMaintenance(env);
     this.chain = Promise.resolve();
     this.counts = new WeakMap(); // 接続 → { at, n }（メモリだけ）
     this.alarmAt = null;
@@ -59,6 +62,7 @@ export class Matchmaker extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (this.maintenance) return maintenanceResponse();
     if (url.pathname === "/health") return Response.json({ ok: true });
     if (request.headers.get("Upgrade") !== "websocket") return new Response("websocket only", { status: 426 });
     const [client, server] = Object.values(new WebSocketPair());
@@ -72,6 +76,7 @@ export class Matchmaker extends DurableObject {
   }
 
   async evaluate() {
+    if (this.maintenance) return; // 停止モードでは組まない
     const t = this.timing;
     let list = this.waiting();
     while (list.length >= MAX_PLAYERS) {
@@ -116,11 +121,18 @@ export class Matchmaker extends DurableObject {
 
   async alarm() {
     this.alarmAt = null;
+    if (this.maintenance) { this.closeAllForMaintenance(); return; }
     await this.run(() => this.evaluate());
+  }
+
+  // 停止モード：つながっている全員に理由を送って 4010 で閉じる
+  closeAllForMaintenance() {
+    for (const ws of this.ctx.getWebSockets()) if (ws.readyState === OPEN) closeForMaintenance(ws);
   }
 
   // 受け取るのは最初の hello だけ
   async webSocketMessage(ws, raw) {
+    if (this.maintenance) { this.closeAllForMaintenance(); return; }
     const a = ws.deserializeAttachment() || {};
     const now = Date.now();
     let c = this.counts.get(ws);
@@ -139,6 +151,7 @@ export class Matchmaker extends DurableObject {
 
   async webSocketClose(ws) {
     closeWs(ws, 1000, "bye");
+    if (this.maintenance) { this.closeAllForMaintenance(); return; }
     const a = ws.deserializeAttachment() || {};
     if (!a.queued || a.matched) return;
     ws.serializeAttachment({ ...a, matched: true }); // もう組に入れない

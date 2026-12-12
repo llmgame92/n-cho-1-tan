@@ -15,6 +15,7 @@
 //   GET  /api/rooms/<コード>      部屋があるか・人数 → room.js /info。IP ごとの回数制限（join）。コードの形は codes.js の isRoomCode（違えば 400）
 //   GET  /api/rooms/<コード>/ws   部屋の WebSocket → room.js /ws。同上。合言葉と名前は URL に載せず hello で受け取る
 //   それ以外の道 404・決めたメソッド以外 405（Allow ヘッダ付き）
+// 停止モード（環境変数 MAINTENANCE が "1"。maintenance.js）では、/api/health も含めて /api/* はすべて 503 {ok:false, error:"maintenance"}。
 // IP ごとの回数制限は ratelimit.js（超えたら 429 {ok:false, error:"rate"}）。
 // Durable Objects の呼び出しの例外：無料枠・容量を超えたときだけ 503 capacity、それ以外は 500 internal（errors.js）。
 import { isRoomCode } from "./codes.js";
@@ -23,6 +24,7 @@ import { allow } from "./ratelimit.js";
 import { bearerMatches } from "./auth.js";
 import { errorResponse } from "./errors.js";
 import { APP_ID, VERSION } from "./appid.js";
+import { isMaintenance, maintenanceResponse } from "./maintenance.js";
 export { GameRoom } from "./room.js";
 export { Matchmaker } from "./matchmaker.js";
 export { Board } from "./board.js";
@@ -110,6 +112,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
+
+    if (isMaintenance(env)) {
+      return maintenanceResponse(url.pathname === "/api/health" ? { "Access-Control-Allow-Origin": "*" } : null);
+    }
 
     if (url.pathname === "/api/health") {
       if (request.method !== "GET" && request.method !== "HEAD") {

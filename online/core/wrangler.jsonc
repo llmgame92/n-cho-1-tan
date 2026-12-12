@@ -1,4 +1,5 @@
 // 本番：Durable Objects を持つ Worker。公開 URL は持たず、Pages（site/）からサービス経由でだけ呼ばれる。
+// vars.MAINTENANCE："1" で停止モード（緊急停止。docs/OPERATIONS.md の 1-1・src/maintenance.js）。ふだんは "0"。
 // ratelimits：IP ごとの回数の制限（src/ratelimit.js）。namespace_id はこのアカウントの中で重ならない番号なら何でもよい。
 //   Cloudflare の拠点ごとの、おおよその数え方。period は 10 か 60（秒）だけ。
 {
@@ -7,6 +8,7 @@
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
   "preview_urls": false,
+  "vars": { "MAINTENANCE": "0" },
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "GameRoom" },

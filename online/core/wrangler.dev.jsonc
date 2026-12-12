@@ -1,11 +1,12 @@
 // 手元の確認用：画面（site/public）も同じ Worker から配る。
+// MAINTENANCE="1" で停止モードを手元で試せる（src/maintenance.js）。
 // DEV_ALLOW_LOCALHOST=1：Origin が localhost・127.0.0.1 の要求も通す（本番の wrangler.jsonc には無いので、本番では同じホストだけ）。
 {
   "name": "n1tan-online-dev",
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
   "assets": { "directory": "../site/public", "run_worker_first": ["/api/*"] },
-  "vars": { "DEV_ALLOW_LOCALHOST": "1" },
+  "vars": { "MAINTENANCE": "0", "DEV_ALLOW_LOCALHOST": "1" },
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "GameRoom" },

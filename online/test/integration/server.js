@@ -75,6 +75,13 @@ export async function startServer({ timing } = {}) {
       server.child = spawnWrangler(dir, log);
       await waitUp(server);
     },
+    // 設定の vars を書き換える（wrangler dev が読み直す。つながっている WebSocket はすべて切れる）
+    setVars(vars) {
+      const file = path.join(dir, "wrangler.jsonc");
+      const c = JSON.parse(fs.readFileSync(file, "utf8"));
+      c.vars = { ...c.vars, ...vars };
+      fs.writeFileSync(file, JSON.stringify(c, null, 2));
+    },
     // 止めて、一時フォルダごと消す
     async cleanup() {
       await server.kill();
