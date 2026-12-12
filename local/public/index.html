@@ -1,0 +1,3415 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="YouTubeチャンネル『どんじゃす』#16 でたむらかえさんが発案したカードゲーム『N長1短ゲーム』を、ブラウザで遊べるようにした非公式のファンメイド版です。">
+  <title>N長1短ゲーム（非公式ファンメイド版）</title>
+  <style>
+    :root {
+      --felt-center: #163d2d;
+      --felt-mid: #103224;
+      --felt-edge: #0a2017;
+
+      --gold: #d4af37;
+      --gold-light: #f3dc8f;
+      --gold-dark: #b89130;
+
+      --ivory: #faf6ec;
+      --ivory-sub: #efe7d6;
+      --ivory-border: #d6c7a8;
+      --ink: #1b1916;
+      --ink-sub: #4a453d;
+      --ink-muted: #70685c;
+
+      --crimson: #9e2a2b;
+      --crimson-dark: #6b1718;
+      --emerald: #1f5c44;
+      --emerald-bg: #ecf5f0;
+
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow-card: 0 6px 14px rgba(0, 0, 0, 0.36), 0 2px 4px rgba(0, 0, 0, 0.24);
+      --shadow-lift: 0 12px 24px rgba(0, 0, 0, 0.48), 0 0 18px rgba(212, 175, 55, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      max-width: 100%;
+      color: var(--ivory);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      word-break: normal;
+      line-break: strict;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+      background-color: var(--felt-edge);
+      background-image:
+        radial-gradient(ellipse at 50% 18%, var(--felt-center) 0%, var(--felt-mid) 52%, var(--felt-edge) 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='%23ffffff' fill-opacity='0.028'%3E%3Cpath d='M0 0h2v2H0zm16 8h2v2h-2zm32 16h2v2h-2zm8 32h2v2h-2zM32 0h2v2h-2zM0 32h2v2H0zm48 16h2v2h-2zM16 48h2v2h-2z'/%3E%3C/g%3E%3C/svg%3E");
+      background-attachment: fixed;
+    }
+
+    /* 四隅ビネット */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.65);
+    }
+
+    /* 画面シェイク（2つ目の短所インパクト用） */
+    body.screen-shake {
+      animation: screenShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+    @keyframes screenShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      15% { transform: translate3d(-6px, -4px, 0); }
+      30% { transform: translate3d(6px, 4px, 0); }
+      45% { transform: translate3d(-5px, 3px, 0); }
+      60% { transform: translate3d(5px, -3px, 0); }
+      75% { transform: translate3d(-3px, 2px, 0); }
+    }
+
+    /* 演出オーバーレイ（常に操作を妨げない） */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      background: transparent;
+      z-index: 80;
+    }
+    .fx-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: transparent;
+      z-index: 75;
+      opacity: 0;
+    }
+    .fx-flash.gold {
+      box-shadow: inset 0 0 90px rgba(243, 220, 143, 0.9), inset 0 0 30px rgba(212, 175, 55, 0.95);
+      background: radial-gradient(circle at 50% 50%, rgba(243, 220, 143, 0.18), rgba(212, 175, 55, 0.35));
+      animation: flashFade 0.65s ease-out forwards;
+    }
+    .fx-flash.crimson {
+      box-shadow: inset 0 0 120px rgba(158, 42, 43, 0.95), inset 0 0 40px rgba(220, 38, 38, 0.85);
+      background: radial-gradient(circle at 50% 50%, rgba(158, 42, 43, 0.14), rgba(158, 42, 43, 0.52));
+      animation: flashFade 0.72s ease-out forwards;
+    }
+    @keyframes flashFade {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .shockwave-ring {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 60px;
+      height: 60px;
+      margin: -30px 0 0 -30px;
+      border-radius: 50%;
+      border: 4px solid rgba(239, 68, 68, 0.9);
+      box-shadow: 0 0 24px rgba(239, 68, 68, 0.8);
+      pointer-events: none;
+      z-index: 76;
+      animation: shockwaveExpand 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes shockwaveExpand {
+      0% { transform: scale(0.4); opacity: 1; }
+      100% { transform: scale(14); opacity: 0; }
+    }
+
+    /* スマホIME・フォーカス完全保護 */
+    input, textarea {
+      font-size: 16px !important;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      touch-action: manipulation !important;
+      font-family: inherit;
+      color: var(--ink);
+      background: var(--ivory);
+      border: 1.5px solid var(--gold-dark);
+      border-radius: var(--radius-sm);
+      padding: 11px 13px;
+      width: 100%;
+      outline: none;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input:focus, textarea:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.32);
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      color: inherit;
+      touch-action: manipulation;
+      max-width: 100%;
+      white-space: normal;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      word-break: normal;
+      line-break: strict;
+    }
+
+    /* ヘッダー */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(10, 32, 23, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1.5px solid rgba(212, 175, 55, 0.5);
+      padding: 10px 14px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .topbar-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .brand-mini {
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: var(--gold-light);
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    }
+    .sound-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1.5px solid var(--gold);
+      background: linear-gradient(180deg, rgba(212, 175, 55, 0.22), rgba(184, 145, 48, 0.26));
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gold-light);
+      white-space: nowrap;
+    }
+    .sound-btn.off {
+      border-color: rgba(212, 175, 55, 0.3);
+      background: rgba(0, 0, 0, 0.35);
+      color: #a3a3a3;
+    }
+
+    /* メインコンテナ */
+    .container {
+      position: relative;
+      z-index: 5;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 16px 14px 116px;
+    }
+
+    /* 特大ポジション・バナー（ポジション別テーマカラー自動連動） */
+    .position-banner {
+      position: relative;
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      border: 2px solid var(--gold);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 0 0 3px rgba(243, 220, 143, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: #ffffff;
+      overflow: hidden;
+    }
+    .position-banner::before {
+      content: "◆";
+      position: absolute;
+      top: 6px;
+      right: 12px;
+      font-size: 12px;
+      color: var(--gold-light);
+      opacity: 0.7;
+    }
+    .position-banner::after {
+      content: "◆";
+      position: absolute;
+      bottom: 6px;
+      left: 12px;
+      font-size: 12px;
+      color: var(--gold-light);
+      opacity: 0.7;
+    }
+    .pos-interview { background: linear-gradient(135deg, #152a47 0%, #1e3a5f 60%, #12243d 100%); }
+    .pos-friend    { background: linear-gradient(135deg, #69360d 0%, #8c4a15 60%, #5c2f0b 100%); }
+    .pos-lover     { background: linear-gradient(135deg, #5c152d 0%, #7a1f3d 60%, #4d1125 100%); }
+    .pos-roommate  { background: linear-gradient(135deg, #1b4234 0%, #265947 60%, #16362b 100%); }
+    .pos-work      { background: linear-gradient(135deg, #1f3040 0%, #2c4257 60%, #192736 100%); }
+
+    .position-icon {
+      width: 60px;
+      height: 60px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1.5px solid var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      flex-shrink: 0;
+      box-shadow: inset 0 0 12px rgba(212, 175, 55, 0.25);
+    }
+    .position-body {
+      min-width: 0;
+      flex: 1;
+    }
+    .position-kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--gold-light);
+      margin-bottom: 2px;
+    }
+    .position-name {
+      font-size: 30px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      line-height: 1.2;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .position-sub {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.92);
+    }
+    @media (max-width: 480px) {
+      .position-banner { padding: 14px 14px; gap: 12px; }
+      .position-icon { width: 48px; height: 48px; font-size: 25px; }
+      .position-name { font-size: 23px; }
+      .position-sub { font-size: 12px; }
+    }
+
+    /* 真鍮二重枠パネル */
+    .panel {
+      background: rgba(10, 32, 23, 0.78);
+      border: 1.5px solid rgba(212, 175, 55, 0.6);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(243, 220, 143, 0.12);
+      margin-bottom: 14px;
+    }
+    .panel-ivory {
+      background: var(--ivory);
+      color: var(--ink);
+      border: 2px solid var(--gold);
+      box-shadow: var(--shadow-card), inset 0 0 0 3px rgba(212, 175, 55, 0.18);
+    }
+
+    /* スコアバー */
+    .score-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .score-chip {
+      background: rgba(8, 26, 19, 0.82);
+      border: 1.5px solid rgba(212, 175, 55, 0.42);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ivory);
+    }
+    .score-chip.active {
+      border-color: var(--gold-light);
+      background: rgba(212, 175, 55, 0.18);
+      box-shadow: 0 0 12px rgba(212, 175, 55, 0.35);
+    }
+
+    /* ピル・バッジ */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 175, 55, 0.6);
+      background: rgba(0, 0, 0, 0.38);
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--gold-light);
+    }
+    .pill.ivory {
+      background: var(--ivory-sub);
+      color: var(--ink);
+      border-color: var(--ivory-border);
+    }
+
+    /* タイトル画面 */
+    .hero {
+      text-align: center;
+      padding: 16px 0 20px;
+    }
+    .hero-emblem {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--gold);
+      background: rgba(212, 175, 55, 0.14);
+      color: var(--gold-light);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      margin-bottom: 10px;
+    }
+    .hero-title {
+      margin: 0 0 8px;
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      background: linear-gradient(180deg, #fff5d6 0%, #e5c158 55%, #b89130 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+    }
+    .hero-sub {
+      margin: 0 auto 14px;
+      max-width: 540px;
+      font-size: 13.5px;
+      color: rgba(250, 246, 236, 0.88);
+    }
+
+    /* セグメントボタン */
+    .seg-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .seg-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .seg-btn {
+      flex: 1;
+      min-width: 82px;
+      padding: 11px 10px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid rgba(212, 175, 55, 0.35);
+      background: rgba(0, 0, 0, 0.28);
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+      color: rgba(250, 246, 236, 0.82);
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: linear-gradient(180deg, #e5c158 0%, #b89130 100%);
+      color: #1a1405;
+      border-color: var(--gold-light);
+      box-shadow: 0 4px 12px rgba(212, 175, 55, 0.32);
+    }
+
+    .setting-group {
+      margin-bottom: 16px;
+    }
+    .setting-group:last-child {
+      margin-bottom: 0;
+    }
+    .setting-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gold-light);
+      margin-bottom: 7px;
+      letter-spacing: 0.04em;
+    }
+
+    .player-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .player-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold-dark));
+      color: #1a1405;
+      font-size: 12px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .role-btn {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid rgba(212, 175, 55, 0.45);
+      background: rgba(0, 0, 0, 0.35);
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+      color: var(--ivory);
+    }
+    .role-btn.human {
+      background: linear-gradient(180deg, #21426e, #152b4a);
+      border-color: #93c5fd;
+      color: #ffffff;
+    }
+
+    /* ボタン */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--gold);
+      background: rgba(10, 32, 23, 0.88);
+      color: var(--gold-light);
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+      text-decoration: none;
+    }
+    .btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    .btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .btn.primary {
+      background: linear-gradient(180deg, #f0d27a 0%, #c89b2b 100%);
+      color: #1a1405;
+      border-color: #fff3c4;
+      box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
+    }
+    .btn.crimson {
+      background: linear-gradient(180deg, #b53233 0%, #7a1c1d 100%);
+      color: #ffffff;
+      border-color: #fca5a5;
+      box-shadow: 0 4px 14px rgba(158, 42, 43, 0.45);
+    }
+    .btn.navy {
+      background: linear-gradient(180deg, #24426b 0%, #152842 100%);
+      color: #ffffff;
+      border-color: #93c5fd;
+    }
+    .btn.subtle {
+      border-color: rgba(212, 175, 55, 0.45);
+      background: rgba(0, 0, 0, 0.32);
+      font-size: 12px;
+      padding: 6px 11px;
+      box-shadow: none;
+    }
+    .btn.block { width: 100%; }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 9px;
+    }
+    @media (min-width: 520px) {
+      .btn-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    /* 短所カード＆3Dフリップ（Grid重ね合わせで文字数に応じて自動伸縮・見切れ完全防止） */
+    .flaw-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .flaw-card {
+      position: relative;
+      background: var(--ivory);
+      color: var(--ink);
+      border: 2px solid var(--crimson);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card), inset 0 0 0 3px rgba(158, 42, 43, 0.14);
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .flaw-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 6px;
+      background: linear-gradient(90deg, var(--crimson-dark), var(--crimson), var(--crimson-dark));
+      border-radius: 11px 11px 0 0;
+    }
+    .flaw-kicker {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: var(--crimson);
+      margin-bottom: 5px;
+    }
+    .flaw-text {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--ink);
+      line-height: 1.4;
+    }
+
+    .flip-wrap {
+      perspective: 1100px;
+      min-height: 116px;
+      width: 100%;
+    }
+    .flip-wrap.suspense {
+      z-index: 20;
+      animation: suspenseShake 0.12s linear infinite;
+    }
+    @keyframes suspenseShake {
+      0% { transform: translate(0, 0) scale(1.03) rotate(0deg); }
+      25% { transform: translate(-3px, 2px) scale(1.03) rotate(-0.8deg); }
+      50% { transform: translate(3px, -2px) scale(1.03) rotate(0.8deg); }
+      75% { transform: translate(-2px, -1px) scale(1.03) rotate(-0.5deg); }
+      100% { transform: translate(2px, 1px) scale(1.03) rotate(0.5deg); }
+    }
+    .flip-inner {
+      display: grid;
+      position: relative;
+      width: 100%;
+      min-height: 116px;
+      transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-inner.flipped {
+      transform: rotateY(180deg);
+    }
+    .flip-face {
+      grid-area: 1 / 1;
+      width: 100%;
+      min-height: 116px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .flip-front {
+      background-color: #6b1718;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(212, 175, 55, 0.18) 0, rgba(212, 175, 55, 0.18) 1px, transparent 1px, transparent 12px),
+        repeating-linear-gradient(-45deg, rgba(212, 175, 55, 0.18) 0, rgba(212, 175, 55, 0.18) 1px, transparent 1px, transparent 12px);
+      border: 2px solid var(--gold);
+      box-shadow: var(--shadow-card), inset 0 0 0 5px #6b1718, inset 0 0 0 6.5px rgba(243, 220, 143, 0.65);
+      text-align: center;
+      align-items: center;
+      color: var(--gold-light);
+    }
+    .flip-wrap.suspense .flip-front {
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.9), inset 0 0 0 5px #6b1718, inset 0 0 0 7px var(--gold-light);
+    }
+    .flip-back {
+      transform: rotateY(180deg);
+      background: var(--ivory);
+      color: var(--ink);
+      border: 2.5px solid var(--crimson);
+      box-shadow: 0 10px 26px rgba(158, 42, 43, 0.52), inset 0 0 0 3px rgba(158, 42, 43, 0.18);
+    }
+
+    /* 手札（長所カード：深緑アクセント） */
+    .hand-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (min-width: 620px) {
+      .hand-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    .card-btn {
+      position: relative;
+      text-align: left;
+      background: var(--ivory);
+      color: var(--ink);
+      border: 2px solid var(--ivory-border);
+      border-radius: var(--radius-sm);
+      padding: 11px 12px 13px;
+      min-height: 98px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 6px;
+      box-shadow: var(--shadow-card), inset 0 0 0 2px rgba(31, 92, 68, 0.1);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .card-btn::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: var(--emerald);
+      border-radius: 8px 8px 0 0;
+    }
+    .card-btn.selected {
+      background: #fffdf6;
+      border: 2.5px solid var(--gold);
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-lift), inset 0 0 0 2px rgba(212, 175, 55, 0.35);
+    }
+    .card-btn.selected::before {
+      background: linear-gradient(90deg, var(--gold-dark), var(--gold-light), var(--gold-dark));
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      min-height: 22px;
+      width: 100%;
+      font-size: 10.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: var(--emerald);
+    }
+    /* 選択順番号バッジ（カード上部ヘッダー行内に配置し本文と絶対に重ならない） */
+    .order-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #f3dc8f, #b89130);
+      color: #1a1405;
+      border: 1.5px solid #ffffff;
+      font-size: 11.5px;
+      font-weight: 900;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+    }
+
+    /* ジョーカーカード（ゴールド＆虹色ホログラム光沢） */
+    .card-btn.joker {
+      background: linear-gradient(135deg, #161124 0%, #2a1842 50%, #140f1f 100%);
+      color: #fff6d6;
+      border: 2px solid var(--gold);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(212, 175, 55, 0.28);
+      overflow: hidden;
+    }
+    .card-btn.joker::before {
+      height: 5px;
+      background: linear-gradient(90deg, #f59e0b, #ec4899, #8b5cf6, #38bdf8, #f59e0b);
+      background-size: 200% 100%;
+      animation: holoShimmer 3s linear infinite;
+    }
+    .card-btn.joker .card-top { color: var(--gold-light); }
+    .card-btn.joker.selected {
+      transform: translateY(-5px);
+      border-color: #fff3c4;
+      box-shadow: 0 12px 26px rgba(212, 175, 55, 0.55), 0 0 22px rgba(236, 72, 153, 0.4);
+    }
+    @keyframes holoShimmer {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+
+    /* 矛盾NGカード */
+    .card-btn.blocked {
+      background: #2c2825;
+      color: #8c857b;
+      border-color: #4a423d;
+      box-shadow: none;
+      opacity: 0.72;
+    }
+    .card-btn.blocked::before { background: #57534e; }
+    .card-btn.blocked .card-top { color: #a8a29e; }
+
+    .contra-stamp {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--crimson);
+      border: 1px solid #fca5a5;
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      align-self: flex-start;
+    }
+
+    .card-text {
+      font-size: 13.5px;
+      font-weight: 800;
+      line-height: 1.42;
+    }
+
+    /* プレゼン＆投票カード */
+    .pres-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (min-width: 600px) {
+      .pres-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .pres-card {
+      position: relative;
+      background: var(--ivory);
+      color: var(--ink);
+      border: 2px solid var(--ivory-border);
+      border-radius: var(--radius);
+      padding: 15px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 11px;
+    }
+    .pres-card.votable {
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .pres-card.votable:hover {
+      border-color: var(--gold);
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-lift);
+    }
+    .pres-card.winner-glow {
+      border: 2.5px solid var(--gold);
+      box-shadow: 0 0 24px rgba(212, 175, 55, 0.65), var(--shadow-card);
+      background: #fffdf5;
+    }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-block;
+      background: var(--emerald-bg);
+      border: 1px solid #a7d4bf;
+      color: var(--emerald);
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .chip.joker {
+      background: linear-gradient(135deg, #241538, #140f1f);
+      border-color: var(--gold);
+      color: var(--gold-light);
+    }
+
+    /* 真鍮プレート風勝者バナー */
+    .brass-banner {
+      background: linear-gradient(135deg, #b89130 0%, #f3dc8f 45%, #d4af37 70%, #8b6914 100%);
+      color: #1a1405;
+      border: 2px solid #fff5d6;
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      text-align: center;
+      font-weight: 900;
+      font-size: 17px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+      margin-bottom: 14px;
+    }
+
+    /* 開票バー */
+    .bar-track {
+      height: 12px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--gold-dark), var(--gold-light));
+      border-radius: 999px;
+      transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 下部固定バー */
+    .sticky-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 35;
+      background: rgba(10, 32, 23, 0.96);
+      backdrop-filter: blur(8px);
+      border-top: 1.5px solid rgba(212, 175, 55, 0.5);
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    }
+    .sticky-bar-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* カバー画面 */
+    .cover-box {
+      text-align: center;
+      padding: 44px 20px;
+    }
+
+    /* シェア画像 */
+    .share-img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--gold);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    /* モーダル（非表示時は確実に display: none） */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0, 0, 0, 0.74);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-box {
+      background: var(--ivory);
+      color: var(--ink);
+      border: 2.5px solid var(--gold);
+      border-radius: var(--radius);
+      max-width: 580px;
+      width: 100%;
+      max-height: 85dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 22px 20px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+    }
+    .modal-box h3 {
+      margin: 0 0 12px;
+      font-size: 19px;
+      font-weight: 900;
+      color: var(--emerald);
+      border-bottom: 1.5px solid var(--ivory-border);
+      padding-bottom: 8px;
+    }
+    .rule-section-title {
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: var(--gold-dark);
+      margin: 14px 0 6px;
+    }
+    .modal-box ul {
+      padding-left: 18px;
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--ink-sub);
+    }
+    .modal-box li {
+      margin-bottom: 8px;
+    }
+    .creator-callout {
+      margin: 16px 0 18px;
+      padding: 13px 15px;
+      border-radius: var(--radius-sm);
+      background: var(--ivory-sub);
+      border: 1.5px solid var(--gold);
+      box-shadow: inset 0 0 0 2px rgba(212, 175, 55, 0.16);
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--ink-sub);
+    }
+    .creator-callout-title {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: var(--gold-dark);
+      margin-bottom: 4px;
+    }
+
+    /* デッキ編集 */
+    .deck-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:4px 0 12px; }
+    .deck-tab { padding:10px; border-radius:var(--radius-sm); border:1.5px solid var(--ivory-border); background:#fff; color:var(--ink-sub); font-weight:800; font-size:14px; }
+    .deck-tab.active { border-color:var(--emerald); background:var(--emerald-bg); color:var(--emerald); }
+    .deck-add { display:flex; gap:8px; margin-bottom:6px; }
+    .deck-add input { flex:1; min-width:0; padding:10px 12px; border-radius:var(--radius-sm); border:1.5px solid var(--ivory-border); font-size:16px; color:var(--ink); background:#fff; }
+    .deck-add button { flex:none; padding:0 16px; border-radius:var(--radius-sm); border:1.5px solid var(--emerald); background:var(--emerald); color:#fff; font-weight:800; font-size:14px; }
+    .deck-share-btn { margin: 10px 0 4px; }
+    .deck-note { font-size:12px; color:var(--ink-muted); margin:0 0 10px; line-height:1.55; }
+    .deck-note.warn { color:var(--crimson); font-weight:700; }
+    .deck-list { list-style:none; padding:0; margin:0 0 14px; border-top:1px solid var(--ivory-border); }
+    .deck-item { display:flex; align-items:center; gap:8px; padding:8px 2px; border-bottom:1px solid var(--ivory-border); font-size:13.5px; color:var(--ink); }
+    .deck-item .deck-text { flex:1; min-width:0; }
+    .deck-item.removed .deck-text { color:var(--ink-muted); text-decoration:line-through; }
+    .deck-item .deck-tag { flex:none; font-size:10.5px; font-weight:800; color:var(--emerald); border:1px solid var(--emerald); border-radius:6px; padding:1px 5px; }
+    .deck-item button { flex:none; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:800; border:1.5px solid var(--crimson); color:var(--crimson); background:#fff; }
+    .deck-item.removed button { border-color:var(--emerald); color:var(--emerald); }
+    .deck-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .deck-actions .btn { color:var(--ink-sub); background:#fff; border-color:var(--ivory-border); box-shadow:none; }
+    .deck-actions .btn.primary { color:#1a1405; background:linear-gradient(180deg,#f0d27a 0%,#c89b2b 100%); border-color:#c89b2b; }
+
+    /* トースト */
+    .toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, #1f1b16, #0d0b09);
+      color: var(--gold-light);
+      border: 1.5px solid var(--gold);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      z-index: 95;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      display: block;
+    }
+
+    .muted {
+      color: rgba(250, 246, 236, 0.74);
+      font-size: 12px;
+    }
+    .muted-dark {
+      color: var(--ink-muted);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fx-canvas"></canvas>
+  <div id="fx-flash" class="fx-flash"></div>
+  <header id="topbar" class="topbar"></header>
+  <main id="app" class="container"></main>
+  <div id="sticky-bar" class="sticky-bar" style="display:none;"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- デッキ編集モーダル -->
+  <div id="deck-modal" class="modal-backdrop" onclick="if(event.target===this) closeDeckModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
+      <h3 id="deck-modal-title">◆ デッキ編集</h3>
+      <div id="deck-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ルール説明モーダル -->
+  <div id="rule-modal" class="modal-backdrop" onclick="if(event.target===this) closeRuleModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
+      <h3 id="rule-modal-title">◆ N長1短ゲームの遊び方</h3>
+
+      <div class="rule-section-title">基本ルール</div>
+      <ul>
+        <li><strong>目的：</strong>指定された<strong>ポジション</strong>（採用面接・友達・恋人など）において、強烈な<strong>短所</strong>を持つ人物に手札の<strong>長所</strong>を足し、「これなら許せる」と思わせるゲームです。</li>
+        <li><strong>少ない枚数ほど強い：</strong>長所は1枚以上何枚でも出せますが、手札10枚を3回戦でやりくりします。少ない枚数で納得させられるほど有利です。</li>
+        <li><strong>矛盾NGルール：</strong>短所と完全に矛盾する長所（例：「キレやすい」×「絶対に怒らない」）は選択できません。</li>
+      </ul>
+
+      <div class="rule-section-title">追加ルール・勝敗</div>
+      <ul>
+        <li><strong>N長2短（ブラックジャック）：</strong>表向きの短所に加えて「裏向きの短所」が1枚伏せられます。全員が長所を出し終えた後にめくられるため、予想外の短所にも耐えられる見極めがカギになります。</li>
+        <li><strong>デッキ編集：</strong>タイトル画面の「デッキ編集」で、短所・長所のカードを追加したり外したりできます。編集した内容はこのブラウザにだけ保存されます。「このデッキを共有」で URL を作ると、ほかの人やオンライン版の部屋で同じデッキを使えます。</li>
+        <li><strong>ジョーカー：</strong>自由記述の長所カードです。切り札アイデアのランダム召喚も使えます。</li>
+        <li><strong>勝敗（対戦モード）：</strong>全員（人間・CPU）が一番納得した回答に1票ずつ投票する多数決で決まります。自分の回答にも投票できます。同票時は「決選投票」または「原作ルール通り少ない枚数を勝者にする」を選べます。</li>
+      </ul>
+
+      <div class="creator-callout">
+        <div class="creator-callout-title">◆ 原案・発案者について</div>
+        『N長1短ゲーム』は、YouTubeチャンネル『どんじゃす』の <a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">#16「たむらさんが作ってきたカードゲームが面白すぎる」</a> でたむらかえさんが発案されたゲームです。<br>
+        このページは一視聴者が作った<strong>非公式のファンメイド版</strong>で、どんじゃすのお二人・番組とは関係がありません。<br>
+        権利者の方からお申し出があれば、すぐに公開を停止します（<a href="https://n-cho-1-tan-online.pages.dev/terms.html#contact" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">お問い合わせ</a>）。<br>
+        <a href="https://n-cho-1-tan-online.pages.dev/terms.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">免責事項・データの扱い</a><br>
+        <span style="opacity:.8">バージョン：v0.0.1</span>
+      </div>
+
+      <button type="button" class="btn primary block" onclick="closeRuleModal()">閉じる</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Web Audio API 効果音エンジン（完全オフライン合成）
+    // =========================================================================
+    const SFX = {
+      ctx: null,
+      enabled: true,
+
+      ensure() {
+        if (!this.enabled) return null;
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+          }
+          if (this.ctx.state === "suspended") this.ctx.resume();
+          return this.ctx;
+        } catch (e) {
+          return null;
+        }
+      },
+
+      tone(freq, dur, type, vol, delay, endFreq) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        const now = ctx.currentTime + (delay || 0);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== undefined && endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + dur);
+        }
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol || 0.14, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      },
+
+      noise(dur, vol, delay, filterFreq) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        const now = ctx.currentTime + (delay || 0);
+        const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * dur));
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(filterFreq || 1800, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol || 0.08, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+      },
+
+      select() {
+        this.noise(0.03, 0.07, 0, 2600);
+        this.tone(720, 0.055, "triangle", 0.13, 0, 960);
+      },
+      deselect() {
+        this.tone(480, 0.055, "triangle", 0.1, 0, 320);
+      },
+      buzzer() {
+        this.tone(165, 0.12, "sawtooth", 0.09, 0, 140);
+        this.tone(142, 0.14, "sawtooth", 0.08, 0.09, 118);
+      },
+      submit() {
+        this.noise(0.07, 0.06, 0, 1400);
+        this.tone(440, 0.09, "triangle", 0.14, 0.03);
+        this.tone(659.25, 0.16, "triangle", 0.15, 0.09);
+      },
+      vote() {
+        this.noise(0.025, 0.08, 0, 3200);
+        this.tone(980, 0.06, "sine", 0.12, 0, 1280);
+        this.tone(1320, 0.09, "sine", 0.09, 0.04);
+      },
+      joker() {
+        this.tone(130.81, 0.38, "sine", 0.22, 0, 65);
+        const arp = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+        arp.forEach((n, i) => {
+          this.tone(n, 0.34, "triangle", 0.12, i * 0.045);
+          this.tone(n * 2, 0.22, "sine", 0.05, i * 0.045 + 0.02);
+        });
+      },
+      suspenseRoll() {
+        for (let i = 0; i < 12; i++) {
+          const t = i * 0.06;
+          this.noise(0.045, 0.05 + i * 0.008, t, 1700 + i * 110);
+          this.tone(110 + i * 8, 0.05, "triangle", 0.05 + i * 0.005, t);
+        }
+        this.tone(220, 0.72, "sawtooth", 0.06, 0, 740);
+      },
+      revealImpact() {
+        this.tone(110, 0.65, "sine", 0.28, 0, 48);
+        this.noise(0.18, 0.14, 0, 900);
+        const chord = [146.83, 220, 261.63, 311.13, 440];
+        chord.forEach(n => {
+          this.tone(n, 0.72, "sawtooth", 0.075, 0.01);
+          this.tone(n, 0.68, "triangle", 0.08, 0.01);
+        });
+      },
+      roundWin() {
+        const seq = [
+          { f: 523.25, t: 0, d: 0.14 },
+          { f: 659.25, t: 0.11, d: 0.14 },
+          { f: 783.99, t: 0.22, d: 0.16 },
+          { f: 1046.5, t: 0.34, d: 0.5 }
+        ];
+        seq.forEach(s => {
+          this.tone(s.f, s.d, "triangle", 0.15, s.t);
+          this.tone(s.f * 0.5, s.d, "sawtooth", 0.055, s.t);
+        });
+        this.tone(1318.5, 0.45, "sine", 0.09, 0.34);
+        this.tone(1567.98, 0.45, "sine", 0.08, 0.34);
+      },
+      grandWin() {
+        for (let i = 0; i < 4; i++) {
+          this.tone(98, 0.1, "sine", 0.2, i * 0.085, 65);
+          this.noise(0.05, 0.06, i * 0.085, 800);
+        }
+        const notes = [
+          { f: 523.25, t: 0.34, d: 0.14 },
+          { f: 659.25, t: 0.46, d: 0.14 },
+          { f: 783.99, t: 0.58, d: 0.14 },
+          { f: 1046.5, t: 0.72, d: 0.75 }
+        ];
+        notes.forEach(n => {
+          this.tone(n.f, n.d, "triangle", 0.16, n.t);
+          this.tone(n.f * 0.5, n.d, "sawtooth", 0.065, n.t);
+        });
+        [1318.5, 1567.98, 2093].forEach((f, idx) => {
+          this.tone(f, 0.72, "sine", 0.08, 0.72 + idx * 0.03);
+        });
+      },
+      gong() {
+        this.tone(196, 0.9, "sine", 0.2, 0, 188);
+        this.tone(293.66, 0.85, "triangle", 0.11, 0, 285);
+        this.tone(415.3, 0.7, "sine", 0.07, 0.01);
+        this.noise(0.14, 0.09, 0, 1100);
+      }
+    };
+
+    document.addEventListener("pointerdown", function () {
+      if (SFX.enabled) SFX.ensure();
+    }, { passive: true });
+
+    function toggleSound() {
+      SFX.enabled = !SFX.enabled;
+      if (SFX.enabled) SFX.select();
+      renderTopbar();
+      showToast(SFX.enabled ? "効果音 ON" : "効果音 OFF");
+    }
+
+    // =========================================================================
+    // 2. 専用Canvas演出エンジン（ジョーカー光粒・紙吹雪・フラッシュ・衝撃波）
+    // =========================================================================
+    const FX = {
+      canvas: null,
+      ctx: null,
+      particles: [],
+      running: false,
+
+      init() {
+        this.canvas = document.getElementById("fx-canvas");
+        if (!this.canvas) return;
+        this.ctx = this.canvas.getContext("2d");
+        this.resize();
+        window.addEventListener("resize", () => this.resize());
+      },
+
+      resize() {
+        if (!this.canvas) return;
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+      },
+
+      flash(type) {
+        const el = document.getElementById("fx-flash");
+        if (!el) return;
+        el.className = "fx-flash";
+        void el.offsetWidth;
+        el.className = "fx-flash " + type;
+      },
+
+      shockwave() {
+        const ring = document.createElement("div");
+        ring.className = "shockwave-ring";
+        document.body.appendChild(ring);
+        setTimeout(() => ring.remove(), 700);
+      },
+
+      shakeScreen() {
+        document.body.classList.remove("screen-shake");
+        void document.body.offsetWidth;
+        document.body.classList.add("screen-shake");
+        setTimeout(() => document.body.classList.remove("screen-shake"), 480);
+      },
+
+      sparkleJoker() {
+        this.flash("gold");
+        if (!this.ctx) return;
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight * 0.45;
+        const colors = ["#f3dc8f", "#d4af37", "#ffffff", "#f472b6", "#38bdf8", "#a78bfa"];
+        for (let i = 0; i < 64; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2.5 + Math.random() * 8.5;
+          this.particles.push({
+            kind: "spark",
+            x: cx + (Math.random() - 0.5) * 90,
+            y: cy + (Math.random() - 0.5) * 70,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.5,
+            size: 2.5 + Math.random() * 4.5,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: 1,
+            decay: 0.016 + Math.random() * 0.015
+          });
+        }
+        this.startLoop();
+      },
+
+      confetti(count) {
+        if (!this.ctx) return;
+        const n = count || 90;
+        const colors = ["#d4af37", "#f3dc8f", "#9e2a2b", "#faf6ec", "#eab308"];
+        for (let i = 0; i < n; i++) {
+          this.particles.push({
+            kind: "confetti",
+            x: Math.random() * window.innerWidth,
+            y: -20 - Math.random() * 240,
+            vx: (Math.random() - 0.5) * 3.4,
+            vy: 2.4 + Math.random() * 4.2,
+            w: 7 + Math.random() * 6,
+            h: 4 + Math.random() * 4,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 0.22,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: 1,
+            decay: 0.0055 + Math.random() * 0.004
+          });
+        }
+        this.startLoop();
+      },
+
+      startLoop() {
+        if (this.running || !this.ctx) return;
+        this.running = true;
+        const step = () => {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.life -= p.decay;
+            if (p.life <= 0 || p.y > this.canvas.height + 40) {
+              this.particles.splice(i, 1);
+              continue;
+            }
+            if (p.kind === "spark") {
+              p.x += p.vx;
+              p.y += p.vy;
+              p.vy += 0.12;
+              p.vx *= 0.98;
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, p.life);
+              ctx.fillStyle = p.color;
+              ctx.shadowColor = p.color;
+              ctx.shadowBlur = 10;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            } else {
+              p.x += p.vx + Math.sin(p.rot) * 0.6;
+              p.y += p.vy;
+              p.rot += p.vrot;
+              ctx.save();
+              ctx.globalAlpha = Math.min(1, p.life * 1.4);
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rot);
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+              ctx.restore();
+            }
+          }
+          if (this.particles.length > 0) {
+            requestAnimationFrame(step);
+          } else {
+            this.running = false;
+            ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          }
+        };
+        requestAnimationFrame(step);
+      }
+    };
+
+    // =========================================================================
+    // 3. 原作リスペクト収録カードデータ（最小構成）
+    // =========================================================================
+    const POSITIONS = [
+      {
+        name: "採用面接",
+        icon: "💼",
+        cls: "pos-interview",
+        grad: ["#152a47", "#1e3a5f"],
+        desc: "面接官として採用できるか？"
+      },
+      {
+        name: "友達",
+        icon: "🤝",
+        cls: "pos-friend",
+        grad: ["#69360d", "#8c4a15"],
+        desc: "友達として付き合える・紹介できるか？"
+      },
+      {
+        name: "恋人",
+        icon: "💕",
+        cls: "pos-lover",
+        grad: ["#5c152d", "#7a1f3d"],
+        desc: "恋人として付き合えるか？"
+      },
+      {
+        name: "ルームメイト",
+        icon: "🏠",
+        cls: "pos-roommate",
+        grad: ["#1b4234", "#265947"],
+        desc: "一緒に暮らせるか？"
+      },
+      {
+        name: "仕事相手",
+        icon: "📊",
+        cls: "pos-work",
+        grad: ["#1f3040", "#2c4257"],
+        desc: "仕事で組めるか？"
+      }
+    ];
+
+    const FLAWS = [
+      "キレやすい",
+      "メガネが指紋で真っ白",
+      "企業のTwitterをフォロー＆リツイートしている（リア垢）",
+      "鼻くそを食べる",
+      "時間を絶対に守らない",
+      "飯を食っても絶対に「うまい」と言わない",
+      "秘密を守れない",
+      "会うたびに公のものを破壊してしまう",
+      "プライドが高い",
+      "声がクソでかい",
+      "他責思考",
+      "LINEをやっていない（SMSのみ）",
+      "学歴厨",
+      "皿を舐める",
+      "謝らない",
+      "まだ人類には早い",
+      "首が臭う",
+      "筋トレ自撮りをストーリーに載せる",
+      "何にも本気にならない",
+      "全てのツイートにリプライしている",
+      "意地悪",
+      "恩知らず",
+      "裏切り者",
+      "布団をびしょ濡れにしてから寝る"
+    ];
+
+    const STRENGTHS = [
+      "すぐ謝れる",
+      "他人の成功を心から喜べる",
+      "素直",
+      "返信が早い",
+      "絶対に疲れない",
+      "誰も思いつかないことを言える",
+      "声が信じられないほど良い",
+      "芸術の天才（世界芸術ランキング1位）",
+      "誕生日に50人からおめでとうが来る",
+      "人前では常に上機嫌",
+      "顔が小さい",
+      "笑顔が素敵で親しみやすい",
+      "ユーモアセンスが本当にある",
+      "絶対に怒らない",
+      "国民的スター",
+      "寝起きが良い",
+      "美味しそうに食べる",
+      "めちゃくちゃ奢ってくれる",
+      "日本武道館を1人で埋めた経験がある",
+      "髪の毛がサラサラ",
+      "キモいことを絶対に言わない",
+      "顔がめちゃくちゃ広い",
+      "野菜が好き",
+      "年収5億",
+      "晴れ人",
+      "人生で一度も嘘をついたことがない",
+      "子供と接するとき声が高くなる",
+      "強運",
+      "人の本質を見抜ける",
+      "器が大きい",
+      "歌がうまい",
+      "知識が豊富",
+      "車を持っている",
+      "写真がうまい",
+      "全てのサブスクに加入している",
+      "年収10億",
+      "貯金100億",
+      "繊細",
+      "文章がうまい",
+      "プレゼントのセンスが神",
+      "一緒に遊ぶときプランをめっちゃ考えてきてくれる",
+      "飲み会でいつも解散のきっかけを作ってくれる",
+      "顔が本当に良い",
+      "不老",
+      "飯がめっちゃ好き",
+      "戦闘力がめっちゃ強い",
+      "実家がめっちゃ太い",
+      "ギバー",
+      "服がおしゃれ",
+      "口が堅い",
+      "ファッションセンスがめっちゃいい",
+      "めっちゃドラマチック",
+      "イタリア出身",
+      "何事にも動じない",
+      "常に微笑んでいる",
+      "会いたいと言ったら必ず会いに来てくれる",
+      "人類で一番頭がいい",
+      "雄弁",
+      "率先して掃除する"
+    ];
+
+    const CONTRADICTIONS = {
+      "キレやすい": ["絶対に怒らない", "人前では常に上機嫌", "常に微笑んでいる"],
+      "謝らない": ["すぐ謝れる"],
+      "秘密を守れない": ["口が堅い"],
+      "飯を食っても絶対に「うまい」と言わない": ["美味しそうに食べる"],
+      "企業のTwitterをフォロー＆リツイートしている（リア垢）": ["ユーモアセンスが本当にある"],
+      "意地悪": ["他人の成功を心から喜べる", "ギバー", "器が大きい"],
+      "プライドが高い": ["素直"],
+      "他責思考": ["すぐ謝れる", "素直"],
+      "声がクソでかい": ["繊細"],
+      "裏切り者": ["人生で一度も嘘をついたことがない"],
+      "鼻くそを食べる": ["キモいことを絶対に言わない"],
+      "何にも本気にならない": ["一緒に遊ぶときプランをめっちゃ考えてきてくれる", "率先して掃除する"]
+    };
+
+    const JOKER_ID = "__JOKER__";
+
+    const JOKER_IDEAS = [
+      "短所すら愛嬌に見える圧倒的な人柄",
+      "どんな失敗も笑いに変える天性の明るさ",
+      "困った時に必ず一番に駆けつけて助けてくれる",
+      "一緒にいるだけで不思議と毎日が楽しくなる",
+      "初対面で誰からも好かれる無敵のオーラ",
+      "自分のためだけに全力で味方してくれる誠実さ",
+      "圧倒的な実績で周囲の誰も文句を言えない"
+    ];
+
+    const HEAVY_FLAWS = new Set([
+      "会うたびに公のものを破壊してしまう",
+      "裏切り者",
+      "鼻くそを食べる",
+      "布団をびしょ濡れにしてから寝る",
+      "キレやすい",
+      "皿を舐める",
+      "秘密を守れない",
+      "首が臭う"
+    ]);
+
+    const STRONG_KEYWORDS = ["年収", "貯金", "ランキング1位", "国民的", "一番頭がいい", "不老", "奢って", "顔が本当に良い", "武道館"];
+
+    // =========================================================================
+    // 4. ユーティリティ
+    // =========================================================================
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+      }
+      return a;
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function sanitizeHashtagPart(str) {
+      return String(str)
+        .replace(/[（）()「」『』・＆&!！?？\s　]/g, "")
+        .slice(0, 18);
+    }
+
+    function isContradicting(cardText, flawList) {
+      if (cardText === JOKER_ID) return false;
+      return flawList.some(f => (CONTRADICTIONS[f] || []).includes(cardText));
+    }
+
+    // デッキ（短所・長所）の編集。初期カードは「外す／戻す」、追加カードは「追加／削除」。
+    const DECK_STORAGE_KEY = "n1tan.deck.v1";
+    const DECK_MAX_LEN = 40;
+    const deckState = { tab: "flaws", saveFailed: false };
+    let deckEdit = loadDeckEdit();
+
+    function emptyDeckEdit() {
+      return { flaws: { added: [], removed: [] }, strengths: { added: [], removed: [] } };
+    }
+    function loadDeckEdit() {
+      const base = emptyDeckEdit();
+      try {
+        const raw = window.localStorage.getItem(DECK_STORAGE_KEY);
+        if (!raw) return base;
+        const d = JSON.parse(raw);
+        ["flaws", "strengths"].forEach(k => {
+          ["added", "removed"].forEach(f => {
+            const v = d && d[k] && d[k][f];
+            if (Array.isArray(v)) base[k][f] = v.filter(x => typeof x === "string" && x.trim()).map(x => x.trim().slice(0, DECK_MAX_LEN));
+          });
+        });
+      } catch (e) {
+        deckState.saveFailed = true;
+      }
+      return base;
+    }
+    function saveDeckEdit() {
+      try {
+        window.localStorage.setItem(DECK_STORAGE_KEY, JSON.stringify(deckEdit));
+        deckState.saveFailed = false;
+      } catch (e) {
+        deckState.saveFailed = true;
+      }
+    }
+    function deckDefaults(kind) { return kind === "flaws" ? FLAWS : STRENGTHS; }
+    function activeDeck(kind) {
+      const e = deckEdit[kind];
+      const removed = new Set(e.removed);
+      return deckDefaults(kind).filter(c => !removed.has(c)).concat(e.added);
+    }
+    function activeFlaws() { return activeDeck("flaws"); }
+    function activeStrengths() { return activeDeck("strengths"); }
+
+    // ゲーム開始に必要な枚数（1人10枚・短所は1回戦に1枚、N長2短は2枚）
+    function deckRequirement(mode) {
+      const s = state.setup;
+      const flawPerRound = s.rule === "blackjack" ? 2 : 1;
+      if (mode === "solo") {
+        return { flaws: flawPerRound, strengths: s.soloJoker ? 9 : 10 };
+      }
+      return { flaws: flawPerRound * state.maxRounds, strengths: (s.multiJoker ? 9 : 10) * s.playerCount };
+    }
+    function deckShortage(mode) {
+      const need = deckRequirement(mode);
+      const f = activeFlaws().length, st = activeStrengths().length;
+      const msgs = [];
+      if (f < need.flaws) msgs.push("短所があと" + (need.flaws - f) + "枚");
+      if (st < need.strengths) msgs.push("長所があと" + (need.strengths - st) + "枚");
+      return msgs.length ? ("デッキが足りません（" + msgs.join("・") + "必要です）") : "";
+    }
+
+    // ---- デッキの共有（URL の #deck= に、追加カードと外した初期カードの番号を圧縮して入れる） ----
+    const DECK_SHARE_BASE = "https://n-cho-1-tan.pages.dev/";
+    function bytesToB64url(bytes) {
+      let bin = "";
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+    function b64urlToBytes(s) {
+      const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
+      return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    }
+    async function streamBytes(stream, cap) {
+      const reader = stream.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) break;
+        total += r.value.length;
+        if (cap && total > cap) { try { await reader.cancel(); } catch (e) {} throw new Error("too large"); }
+        chunks.push(r.value);
+      }
+      const out = new Uint8Array(total);
+      let o = 0;
+      chunks.forEach(c => { out.set(c, o); o += c.length; });
+      return out;
+    }
+    async function encodeDeckCode() {
+      const idx = kind => deckEdit[kind].removed.map(t => deckDefaults(kind).indexOf(t)).filter(i => i >= 0);
+      const obj = { v: 1, f: { a: deckEdit.flaws.added, r: idx("flaws") }, s: { a: deckEdit.strengths.added, r: idx("strengths") } };
+      const bytes = new TextEncoder().encode(JSON.stringify(obj));
+      if (window.CompressionStream) {
+        try {
+          const z = await streamBytes(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw")));
+          return "z" + bytesToB64url(z);
+        } catch (e) { /* 圧縮できない環境はそのまま */ }
+      }
+      return "j" + bytesToB64url(bytes);
+    }
+    async function decodeDeckCode(code) {
+      if (!/^[zj][A-Za-z0-9_-]+$/.test(code) || code.length > 16000) return null;
+      try {
+        let bytes = b64urlToBytes(code.slice(1));
+        if (code[0] === "z") {
+          if (!window.DecompressionStream) return null;
+          bytes = await streamBytes(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")), 65536);
+        }
+        const d = JSON.parse(new TextDecoder().decode(bytes));
+        if (!d || d.v !== 1) return null;
+        const edit = emptyDeckEdit();
+        [["flaws", "f"], ["strengths", "s"]].forEach(([kind, key]) => {
+          const part = d[key] || {};
+          const defs = deckDefaults(kind);
+          edit[kind].removed = (Array.isArray(part.r) ? part.r : []).filter(i => Number.isInteger(i) && i >= 0 && i < defs.length).map(i => defs[i]);
+          const seen = new Set(defs);
+          edit[kind].added = (Array.isArray(part.a) ? part.a : []).slice(0, 200)
+            .filter(x => typeof x === "string").map(x => x.replace(/\s+/g, " ").trim().slice(0, DECK_MAX_LEN))
+            .filter(x => x && !seen.has(x) && (seen.add(x), true));
+        });
+        return edit;
+      } catch (e) {
+        return null;
+      }
+    }
+    async function shareDeck() {
+      SFX.select();
+      const url = DECK_SHARE_BASE + "#deck=" + await encodeDeckCode();
+      const text = "N長1短ゲームのデッキを共有します（短所" + activeFlaws().length + "・長所" + activeStrengths().length + "）";
+      if (navigator.share) {
+        navigator.share({ title: "N長1短ゲームのデッキ", text, url }).catch(() => {});
+        return;
+      }
+      copyText(url, "デッキの共有 URL をコピーしました（オンライン版の部屋でも読み込めます）");
+    }
+    async function loadSharedDeckFromHash() {
+      const m = location.hash.match(/deck=([A-Za-z0-9_-]+)/);
+      if (!m) return;
+      const clearHash = () => { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} };
+      const edit = await decodeDeckCode(m[1]);
+      if (!edit) { clearHash(); showToast("共有されたデッキを読み込めませんでした"); return; }
+      const count = kind => deckDefaults(kind).length - edit[kind].removed.length + edit[kind].added.length;
+      const ok = window.confirm("共有されたデッキを読み込みますか？\n短所" + count("flaws") + "枚・長所" + count("strengths") + "枚（追加カード" + (edit.flaws.added.length + edit.strengths.added.length) + "枚）\n\n今このブラウザに保存しているデッキは置き換わります。");
+      clearHash();
+      if (!ok) return;
+      deckEdit = edit;
+      saveDeckEdit();
+      SFX.submit();
+      render();
+      showToast("共有されたデッキを読み込みました");
+    }
+
+    function openDeckModal() {
+      SFX.select();
+      renderDeckModal();
+      const el = document.getElementById("deck-modal");
+      if (el) el.classList.add("open");
+    }
+    function closeDeckModal() {
+      SFX.deselect();
+      const el = document.getElementById("deck-modal");
+      if (el) el.classList.remove("open");
+      render();
+    }
+    function deckSetTab(tab) {
+      SFX.select();
+      deckState.tab = tab;
+      renderDeckModal();
+    }
+    function deckAdd() {
+      const input = document.getElementById("deck-add-input");
+      if (!input) return;
+      const text = input.value.replace(/\s+/g, " ").trim().slice(0, DECK_MAX_LEN);
+      const kind = deckState.tab;
+      if (!text) { showToast("カードの内容を入力してください"); return; }
+      if (activeDeck(kind).includes(text)) { showToast("同じカードがすでにあります"); return; }
+      const e = deckEdit[kind];
+      if (deckDefaults(kind).includes(text)) {
+        e.removed = e.removed.filter(x => x !== text);   // 外していた初期カードを戻す
+      } else {
+        e.added.push(text);
+      }
+      saveDeckEdit();
+      SFX.submit();
+      showToast("「" + text + "」を追加しました");
+      renderDeckModal(true);
+    }
+    function deckToggleDefault(kind, idx) {
+      const card = deckDefaults(kind)[idx];
+      if (card === undefined) return;
+      const e = deckEdit[kind];
+      if (e.removed.includes(card)) {
+        e.removed = e.removed.filter(x => x !== card);
+        SFX.select();
+      } else {
+        e.removed.push(card);
+        SFX.deselect();
+      }
+      saveDeckEdit();
+      renderDeckModal();
+    }
+    function deckDeleteAdded(kind, idx) {
+      const e = deckEdit[kind];
+      if (idx < 0 || idx >= e.added.length) return;
+      e.added.splice(idx, 1);
+      SFX.deselect();
+      saveDeckEdit();
+      renderDeckModal();
+    }
+    function deckReset() {
+      const label = deckState.tab === "flaws" ? "短所" : "長所";
+      if (!window.confirm(label + "のデッキを初期状態に戻します。追加したカードは消えます。よろしいですか？")) return;
+      deckEdit[deckState.tab] = { added: [], removed: [] };
+      saveDeckEdit();
+      SFX.deselect();
+      showToast(label + "のデッキを初期状態に戻しました");
+      renderDeckModal();
+    }
+    function renderDeckModal(focusInput) {
+      const body = document.getElementById("deck-modal-body");
+      if (!body) return;
+      const kind = deckState.tab;
+      const e = deckEdit[kind];
+      const removed = new Set(e.removed);
+      const label = kind === "flaws" ? "短所" : "長所";
+      const nF = activeFlaws().length, nS = activeStrengths().length;
+      const warnSolo = deckShortage("solo"), warnMulti = deckShortage("multi");
+      const warn = state.setup.mode === "solo" ? warnSolo : warnMulti;
+      const placeholder = kind === "flaws" ? "例：LINEの返信が3日後" : "例：誕生日を絶対に忘れない";
+
+      let html =
+        '<div class="deck-tabs">' +
+          '<button type="button" class="deck-tab ' + (kind === "flaws" ? "active" : "") + '" onclick="deckSetTab(\'flaws\')">短所（' + nF + '枚）</button>' +
+          '<button type="button" class="deck-tab ' + (kind === "strengths" ? "active" : "") + '" onclick="deckSetTab(\'strengths\')">長所（' + nS + '枚）</button>' +
+        '</div>' +
+        '<form class="deck-add" onsubmit="event.preventDefault(); deckAdd();">' +
+          '<input id="deck-add-input" type="text" maxlength="' + DECK_MAX_LEN + '" placeholder="' + placeholder + '" enterkeyhint="done" />' +
+          '<button type="submit">追加</button>' +
+        '</form>' +
+        '<button type="button" class="btn block deck-share-btn" onclick="shareDeck()">🔗 このデッキを共有（URL を作る）</button>' +
+        '<p class="deck-note">' + label + 'カードを' + DECK_MAX_LEN + '文字まで追加できます。初期カードは「外す」でデッキから抜き、「戻す」で戻せます。編集はこのブラウザにだけ保存されます。</p>' +
+        (deckState.saveFailed ? '<p class="deck-note warn">このブラウザでは保存できないため、ページを閉じると編集が元に戻ります。</p>' : '') +
+        (warn ? '<p class="deck-note warn">今の設定では' + warn + '</p>' : '');
+
+      if (e.added.length) {
+        html += '<div class="rule-section-title">追加したカード（' + e.added.length + '枚）</div><ul class="deck-list">' +
+          e.added.map((c, i) => (
+            '<li class="deck-item"><span class="deck-tag">追加</span><span class="deck-text">' + esc(c) + '</span>' +
+            '<button type="button" onclick="deckDeleteAdded(\'' + kind + '\',' + i + ')">削除</button></li>'
+          )).join("") + '</ul>';
+      }
+      const defs = deckDefaults(kind);
+      html += '<div class="rule-section-title">初期カード（' + (defs.length - defs.filter(c => removed.has(c)).length) + ' / ' + defs.length + '枚）</div><ul class="deck-list">' +
+        defs.map((c, i) => {
+          const off = removed.has(c);
+          return '<li class="deck-item' + (off ? ' removed' : '') + '"><span class="deck-text">' + esc(c) + '</span>' +
+            '<button type="button" onclick="deckToggleDefault(\'' + kind + '\',' + i + ')">' + (off ? '戻す' : '外す') + '</button></li>';
+        }).join("") + '</ul>' +
+        '<div class="deck-actions">' +
+          '<button type="button" class="btn" onclick="deckReset()">' + label + 'を初期状態に戻す</button>' +
+          '<button type="button" class="btn primary" onclick="closeDeckModal()">閉じる</button>' +
+        '</div>';
+
+      body.innerHTML = html;
+      if (focusInput) {
+        const inp = document.getElementById("deck-add-input");
+        if (inp) inp.focus();
+      }
+    }
+
+    // プレイヤー名の既定値（人間は「プレイヤーN」、CPU は「CPU A〜C」）
+    function defaultPlayerName(i, isAI) {
+      if (i === 0) return "あなた";
+      return isAI ? "CPU " + "ABC".charAt(i - 1) : "プレイヤー" + (i + 1);
+    }
+    function togglePlayerRole(i) {
+      SFX.select();
+      const pl = state.setup.players[i];
+      const wasDefault = !(pl.name || "").trim() || pl.name === defaultPlayerName(i, pl.isAI);
+      pl.isAI = !pl.isAI;
+      if (wasDefault) pl.name = defaultPlayerName(i, pl.isAI);   // 手で付けた名前は残す
+      render();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+    }
+
+    function copyText(text, msg) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        SFX.select();
+        showToast(msg || "コピーしました");
+      } catch (e) {
+        showToast("コピーに失敗しました");
+      }
+    }
+
+    function openRuleModal() {
+      SFX.select();
+      const el = document.getElementById("rule-modal");
+      if (el) el.classList.add("open");
+    }
+
+    function closeRuleModal() {
+      SFX.deselect();
+      const el = document.getElementById("rule-modal");
+      if (el) el.classList.remove("open");
+    }
+
+    // =========================================================================
+    // 5. ゲーム状態管理
+    // =========================================================================
+    const state = {
+      setup: {
+        mode: "solo",       // 'solo' | 'multi'
+        rule: "normal",     // 'normal' | 'blackjack'
+        soloJoker: false,   // true | false
+        multiJoker: false,  // true | false
+        playerCount: 4,     // 2 | 3 | 4
+        players: [
+          { name: "あなた", isAI: false },
+          { name: "CPU A", isAI: true },
+          { name: "CPU B", isAI: true },
+          { name: "CPU C", isAI: true }
+        ]
+      },
+      phase: "title", // 'title' | 'solo_turn' | 'solo_result' | 'cover' | 'turn' | 'reveal' | 'vote_cover' | 'vote' | 'tally' | 'final'
+      round: 1,
+      maxRounds: 3,
+      position: POSITIONS[0],
+      flawDeck: [],
+      flaws: {
+        visible: "",
+        hidden: null,
+        revealed: false,
+        revealing: false
+      },
+      players: [],
+      turnIndex: 0,
+      voting: {
+        voterIndex: 0,
+        candidates: [],
+        votes: [],
+        counts: {},
+        tied: [],
+        winnerIdx: null,
+        isRunoff: false,
+        resolved: false,
+        summary: ""
+      },
+      solo: {
+        position: POSITIONS[0],
+        visibleFlaw: "",
+        hiddenFlaw: null,
+        hiddenRevealed: false,
+        revealing: false,
+        hand: [],
+        selectedIndices: [],
+        jokerText: "",
+        selectedCards: [],
+        comment: ""
+      }
+    };
+
+    let commentTimer = null;
+    let isComposing = false;
+
+    function humanCount() {
+      return state.players.filter(p => !p.isAI).length;
+    }
+
+    // =========================================================================
+    // 6. ローカルCPU思考
+    // =========================================================================
+    function generateCPUJokerText(posName, flaw) {
+      const shortFlaw = flaw.slice(0, 8);
+      const map = {
+        "採用面接": "「" + shortFlaw + "」を補って余りある圧倒的な実績と即戦力",
+        "友達": "「" + shortFlaw + "」すら笑い話にできる最高のノリと優しさ",
+        "恋人": "「" + shortFlaw + "」が気にならないほど一途に愛してくれる",
+        "ルームメイト": "家賃と光熱費を全額負担してくれる神のような寛大さ",
+        "仕事相手": "どんなトラブルも即座に解決してくれる頼もしさ"
+      };
+      return map[posName] || JOKER_IDEAS[Math.floor(Math.random() * JOKER_IDEAS.length)];
+    }
+
+    function computeCPUMove(player) {
+      const visibleFlaw = state.flaws.visible;
+      const remRounds = state.maxRounds - state.round + 1;
+      const isHeavy = HEAVY_FLAWS.has(visibleFlaw) || state.setup.rule === "blackjack";
+
+      const candidates = player.hand
+        .map((card, index) => {
+          if (isContradicting(card, [visibleFlaw])) return null;
+          let score = 20 + Math.random() * 20;
+          if (card === JOKER_ID) {
+            score = (remRounds === 1 || isHeavy) ? 90 : 30;
+          } else if (STRONG_KEYWORDS.some(k => card.includes(k))) {
+            score += 28;
+          }
+          return { index, card, score };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score);
+
+      if (candidates.length === 0) return { indices: [], jokerText: "" };
+
+      let count = isHeavy ? 2 : 1;
+      if (remRounds === 1) {
+        count = Math.min(candidates.length, Math.max(2, Math.min(4, player.hand.length)));
+      } else if (isHeavy && Math.random() < 0.35) {
+        count = 3;
+      } else if (!isHeavy && Math.random() < 0.45) {
+        count = 2;
+      }
+      count = Math.max(1, Math.min(count, candidates.length));
+
+      const chosen = candidates.slice(0, count);
+      const usedJoker = chosen.some(c => c.card === JOKER_ID);
+      const jokerText = usedJoker ? generateCPUJokerText(state.position.name, visibleFlaw) : "";
+
+      return { indices: chosen.map(c => c.index), jokerText };
+    }
+
+    function computeCPUVote(voterIdx, candidates) {
+      const activeFlaws = [state.flaws.visible, state.flaws.revealed ? state.flaws.hidden : null].filter(Boolean);
+      const pool = candidates.slice();
+      const targetPool = pool.length > 0 ? pool : candidates;
+
+      let bestIdx = targetPool[0];
+      let bestScore = -999;
+
+      targetPool.forEach(idx => {
+        const p = state.players[idx];
+        let score = 45;
+        const n = p.selected.length;
+        if (n === 0) score -= 50;
+        else if (n === 1) score += 26;
+        else if (n === 2) score += 18;
+        else if (n === 3) score += 6;
+        else score -= (n - 3) * 8;
+
+        p.selected.forEach(c => {
+          if (c.isJoker) score += 22;
+          else {
+            if (STRONG_KEYWORDS.some(k => c.text.includes(k))) score += 14;
+            if (isContradicting(c.text, activeFlaws)) score -= 50;
+          }
+        });
+
+        score += (Math.random() * 14 - 7);
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = idx;
+        }
+      });
+
+      return bestIdx;
+    }
+
+    // =========================================================================
+    // 7. ソロモード進行（毎回ランダム出題＆SNSシェア）
+    // =========================================================================
+    function startSoloGame() {
+      const shortage = deckShortage("solo");
+      if (shortage) { showToast(shortage); return; }
+      SFX.submit();
+      const pos = shuffle(POSITIONS)[0];
+      const flawPool = shuffle(activeFlaws());
+      const drawCount = state.setup.soloJoker ? 9 : 10;
+      const hand = shuffle(activeStrengths()).slice(0, drawCount);
+      if (state.setup.soloJoker) hand.push(JOKER_ID);
+
+      state.solo = {
+        position: pos,
+        visibleFlaw: flawPool[0],
+        hiddenFlaw: state.setup.rule === "blackjack" ? flawPool[1] : null,
+        hiddenRevealed: false,
+        revealing: false,
+        hand,
+        selectedIndices: [],
+        jokerText: "",
+        selectedCards: [],
+        comment: ""
+      };
+      state.phase = "solo_turn";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function toggleSoloCard(idx) {
+      const s = state.solo;
+      const card = s.hand[idx];
+      if (isContradicting(card, [s.visibleFlaw])) {
+        SFX.buzzer();
+        showToast("短所と矛盾するため選べません");
+        return;
+      }
+      const pos = s.selectedIndices.indexOf(idx);
+      if (pos >= 0) {
+        s.selectedIndices.splice(pos, 1);
+        SFX.deselect();
+      } else {
+        s.selectedIndices.push(idx);
+        if (card === JOKER_ID) {
+          SFX.joker();
+          FX.sparkleJoker();
+        } else {
+          SFX.select();
+        }
+      }
+      render();
+    }
+
+    function summonJokerIdea(target) {
+      const idea = JOKER_IDEAS[Math.floor(Math.random() * JOKER_IDEAS.length)];
+      SFX.joker();
+      FX.sparkleJoker();
+      if (target === "solo") {
+        state.solo.jokerText = idea;
+        const el = document.getElementById("solo-joker-input");
+        if (el) el.value = idea;
+      } else {
+        state.players[state.turnIndex].jokerText = idea;
+        const el = document.getElementById("multi-joker-input");
+        if (el) el.value = idea;
+      }
+    }
+
+    function submitSoloTurn() {
+      const s = state.solo;
+      if (s.selectedIndices.length === 0) {
+        SFX.buzzer();
+        showToast("長所カードを1枚以上選んでください");
+        return;
+      }
+      const hasJoker = s.selectedIndices.some(i => s.hand[i] === JOKER_ID);
+      if (hasJoker && !s.jokerText.trim()) {
+        SFX.buzzer();
+        showToast("JOKERの長所を入力してください");
+        return;
+      }
+      if (hasJoker) {
+        SFX.joker();
+        FX.sparkleJoker();
+      } else {
+        SFX.submit();
+      }
+
+      s.selectedCards = s.selectedIndices.map(i => ({
+        text: s.hand[i] === JOKER_ID ? s.jokerText.trim() : s.hand[i],
+        isJoker: s.hand[i] === JOKER_ID
+      }));
+      state.phase = "solo_result";
+      render();
+      refreshSoloOutputs();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function triggerSoloReveal() {
+      const s = state.solo;
+      if (!s.hiddenFlaw || s.hiddenRevealed || s.revealing) return;
+      s.revealing = true;
+      const wrap = document.getElementById("solo-flip-wrap");
+      const btn = document.getElementById("solo-reveal-btn");
+      if (btn) btn.disabled = true;
+      if (wrap) wrap.classList.add("suspense");
+      SFX.suspenseRoll();
+
+      setTimeout(() => {
+        s.revealing = false;
+        s.hiddenRevealed = true;
+        if (wrap) wrap.classList.remove("suspense");
+        const inner = document.getElementById("solo-flip-inner");
+        if (inner) inner.classList.add("flipped");
+        SFX.revealImpact();
+        FX.flash("crimson");
+        FX.shockwave();
+        FX.shakeScreen();
+
+        const warn = document.getElementById("solo-contra-warn");
+        if (warn) {
+          const hasContra = s.selectedCards.some(c => !c.isJoker && isContradicting(c.text, [s.hiddenFlaw]));
+          warn.style.display = hasContra ? "inline-block" : "none";
+        }
+        refreshSoloOutputs();
+      }, 750);
+    }
+
+    function getSoloThemeTag() {
+      const s = state.solo;
+      return "#N長1短_" + sanitizeHashtagPart(s.position.name) + "_" + sanitizeHashtagPart(s.visibleFlaw);
+    }
+
+    function buildSoloShareText() {
+      const s = state.solo;
+      const themeTag = getSoloThemeTag();
+      const lines = [
+        "【N長1短ゲーム】",
+        "ポジション：" + s.position.name,
+        "短所：" + s.visibleFlaw
+      ];
+      if (s.hiddenFlaw && s.hiddenRevealed) {
+        lines.push("短所②：" + s.hiddenFlaw);
+      }
+      lines.push("出した長所（" + s.selectedCards.length + "枚）：");
+      s.selectedCards.forEach(c => {
+        lines.push("・" + (c.isJoker ? "[JOKER] " : "") + c.text);
+      });
+      if (s.comment.trim()) {
+        lines.push("「" + s.comment.trim() + "」");
+      }
+      lines.push("#N長1短ゲーム " + themeTag);
+      return lines.join("\n");
+    }
+
+    // 日本語1文字単位で描画幅を計測し、指定行数内に収める折り返し関数
+    function wrapJapaneseText(ctx, text, maxWidth, maxLines) {
+      const limit = maxLines || 2;
+      const chars = Array.from(String(text || ""));
+      const lines = [];
+      let current = "";
+
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        if (ch === "\n") {
+          lines.push(current);
+          current = "";
+          if (lines.length >= limit) break;
+          continue;
+        }
+        const test = current + ch;
+        if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+          lines.push(current);
+          current = ch;
+          if (lines.length >= limit) {
+            let last = lines[limit - 1];
+            while (last.length > 0 && ctx.measureText(last + "…").width > maxWidth) {
+              last = last.slice(0, -1);
+            }
+            lines[limit - 1] = last + "…";
+            return lines;
+          }
+        } else {
+          current = test;
+        }
+      }
+      if (current && lines.length < limit) {
+        lines.push(current);
+      }
+      return lines;
+    }
+
+    // クラシック卓上カジノ風＆ポジション連動カラーのCanvasリザルト画像（1200×630px）
+    function generateSoloCardDataUrl() {
+      const s = state.solo;
+      const themeTag = getSoloThemeTag();
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = 630;
+      const ctx = canvas.getContext("2d");
+
+      // フェルトグリーン背景
+      const bgGrad = ctx.createRadialGradient(600, 180, 60, 600, 315, 760);
+      bgGrad.addColorStop(0, "#163d2d");
+      bgGrad.addColorStop(0.6, "#103224");
+      bgGrad.addColorStop(1, "#0a2017");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 1200, 630);
+
+      // 真鍮二重枠
+      ctx.strokeStyle = "#d4af37";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(20, 20, 1160, 590);
+      ctx.strokeStyle = "rgba(243, 220, 143, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(28, 28, 1144, 574);
+
+      // 1. ポジション連動カラー・特大ヘッダー帯
+      const posGrad = ctx.createLinearGradient(48, 42, 1152, 136);
+      posGrad.addColorStop(0, s.position.grad[0]);
+      posGrad.addColorStop(1, s.position.grad[1]);
+      ctx.fillStyle = posGrad;
+      ctx.fillRect(48, 42, 1104, 94);
+      ctx.strokeStyle = "#d4af37";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(48, 42, 1104, 94);
+
+      ctx.fillStyle = "#f3dc8f";
+      ctx.font = "800 16px sans-serif";
+      ctx.fillText("N長1短ゲーム　◆　POSITION", 72, 70);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 38px sans-serif";
+      ctx.fillText(s.position.icon + " " + s.position.name, 72, 118);
+
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.font = "700 17px sans-serif";
+      ctx.textAlign = "right";
+      const descLines = wrapJapaneseText(ctx, s.position.desc, 560, 2);
+      const descStartY = descLines.length === 1 ? 112 : 95;
+      descLines.forEach((line, idx) => {
+        ctx.fillText(line, 1126, descStartY + idx * 24);
+      });
+      ctx.textAlign = "left";
+
+      // 2. 短所カード
+      const flawTop = 150;
+      const flawH = s.hiddenFlaw ? 114 : 88;
+      ctx.fillStyle = "#faf6ec";
+      ctx.fillRect(48, flawTop, 1104, flawH);
+      ctx.fillStyle = "#9e2a2b";
+      ctx.fillRect(48, flawTop, 1104, 7);
+      ctx.strokeStyle = "#9e2a2b";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(48, flawTop, 1104, flawH);
+
+      ctx.fillStyle = "#9e2a2b";
+      ctx.font = "900 15px sans-serif";
+      ctx.fillText(s.hiddenFlaw ? "短所① / 短所②（N長2短）" : "短所", 70, flawTop + 30);
+
+      ctx.fillStyle = "#1b1916";
+      ctx.font = s.hiddenFlaw ? "900 23px sans-serif" : "900 26px sans-serif";
+      const f1Prefix = s.hiddenFlaw ? "① " : "";
+      const f1Lines = wrapJapaneseText(ctx, f1Prefix + s.visibleFlaw, 1056, s.hiddenFlaw ? 1 : 2);
+      if (s.hiddenFlaw) {
+        ctx.fillText(f1Lines[0] || "", 70, flawTop + 64);
+        const f2Raw = s.hiddenRevealed ? s.hiddenFlaw : "（裏向き）";
+        ctx.fillStyle = "#7a1c1d";
+        ctx.font = "800 22px sans-serif";
+        const f2Lines = wrapJapaneseText(ctx, "② " + f2Raw, 1056, 1);
+        ctx.fillText(f2Lines[0] || "", 70, flawTop + 98);
+      } else {
+        const f1Y = f1Lines.length === 1 ? flawTop + 66 : flawTop + 56;
+        f1Lines.forEach((line, idx) => {
+          ctx.fillText(line, 70, f1Y + idx * 28);
+        });
+      }
+
+      // 3. 長所エリア＆ひと言コメント
+      const strengthTop = flawTop + flawH + 14;
+      const strengthBottom = 544;
+      const strengthH = strengthBottom - strengthTop;
+      ctx.fillStyle = "#faf6ec";
+      ctx.fillRect(48, strengthTop, 1104, strengthH);
+      ctx.strokeStyle = "#d4af37";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(48, strengthTop, 1104, strengthH);
+
+      ctx.fillStyle = "#1f5c44";
+      ctx.font = "900 18px sans-serif";
+      ctx.fillText("出した長所（" + s.selectedCards.length + "枚）", 70, strengthTop + 30);
+
+      const comment = s.comment.trim();
+      const commentH = comment ? 54 : 0;
+      const cardsAreaTop = strengthTop + 44;
+      const cardsAreaBottom = strengthBottom - (comment ? commentH + 12 : 12);
+      const cardsAreaH = Math.max(80, cardsAreaBottom - cardsAreaTop);
+
+      const count = s.selectedCards.length;
+      const cols = count <= 2 ? Math.max(1, count) : count <= 6 ? 2 : 3;
+      const rows = Math.ceil(Math.min(count, 9) / cols);
+      const gapX = 12;
+      const gapY = 10;
+      const totalW = 1060;
+      const cellW = Math.floor((totalW - gapX * (cols - 1)) / cols);
+      const cellH = Math.min(68, Math.floor((cardsAreaH - gapY * (rows - 1)) / Math.max(1, rows)));
+      const fontSize = cellH >= 54 ? 18 : cellH >= 42 ? 16 : 14;
+      const maxCardLines = cellH >= 52 ? 2 : 1;
+
+      ctx.font = "800 " + fontSize + "px sans-serif";
+      s.selectedCards.slice(0, 9).forEach((card, idx) => {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const x = 70 + c * (cellW + gapX);
+        const y = cardsAreaTop + r * (cellH + gapY);
+
+        ctx.fillStyle = card.isJoker ? "#241538" : "#ecf5f0";
+        ctx.fillRect(x, y, cellW, cellH);
+        ctx.strokeStyle = card.isJoker ? "#d4af37" : "#a7d4bf";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, cellW, cellH);
+
+        const label = (card.isJoker ? "👑 " : "") + card.text;
+        const lines = wrapJapaneseText(ctx, label, cellW - 24, maxCardLines);
+        ctx.fillStyle = card.isJoker ? "#f3dc8f" : "#1f5c44";
+        const lineH = fontSize + 5;
+        const textBlockH = lines.length * lineH;
+        const startY = y + (cellH - textBlockH) / 2 + fontSize - 2;
+        lines.forEach((ln, li) => {
+          ctx.fillText(ln, x + 12, startY + li * lineH);
+        });
+      });
+
+      if (comment) {
+        const cTop = strengthBottom - commentH - 8;
+        ctx.fillStyle = "#efe7d6";
+        ctx.fillRect(70, cTop, 1060, commentH);
+        ctx.strokeStyle = "#d6c7a8";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(70, cTop, 1060, commentH);
+
+        ctx.fillStyle = "#1b1916";
+        ctx.font = "700 17px sans-serif";
+        const cLines = wrapJapaneseText(ctx, "「" + comment + "」", 1028, 2);
+        const cStartY = cLines.length === 1 ? cTop + 33 : cTop + 23;
+        cLines.forEach((ln, idx) => {
+          ctx.fillText(ln, 86, cStartY + idx * 22);
+        });
+      }
+
+      // 4. フッター（ハッシュタグのみ。番組のハッシュタグは許諾が出るまで付けない）
+      ctx.fillStyle = "#f3dc8f";
+      ctx.font = "800 19px sans-serif";
+      const tagStr = "#N長1短ゲーム  " + themeTag;
+      const tagLines = wrapJapaneseText(ctx, tagStr, 1104, 1);
+      ctx.fillText(tagLines[0] || tagStr, 48, 580);
+
+      return canvas.toDataURL("image/png");
+    }
+
+    function refreshSoloOutputs() {
+      const img = document.getElementById("solo-img");
+      const dl = document.getElementById("solo-dl");
+      const pre = document.getElementById("solo-text-preview");
+      const url = generateSoloCardDataUrl();
+      if (img) img.src = url;
+      if (dl) {
+        dl.href = url;
+        dl.download = "n_cho_1_tan_" + sanitizeHashtagPart(state.solo.position.name) + ".png";
+      }
+      if (pre) pre.textContent = buildSoloShareText();
+    }
+
+    function onSoloCommentInput(val) {
+      state.solo.comment = val;
+      const cnt = document.getElementById("solo-comment-cnt");
+      if (cnt) cnt.textContent = val.length + " / 80";
+      if (!isComposing) {
+        clearTimeout(commentTimer);
+        commentTimer = setTimeout(refreshSoloOutputs, 350);
+      }
+    }
+
+    function onSoloCommentCompEnd(val) {
+      isComposing = false;
+      state.solo.comment = val;
+      clearTimeout(commentTimer);
+      commentTimer = setTimeout(refreshSoloOutputs, 200);
+    }
+
+    function openSoloXPost() {
+      SFX.select();
+      window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(buildSoloShareText()), "_blank", "noopener,noreferrer");
+    }
+
+    function openSoloXSearch() {
+      SFX.select();
+      window.open("https://twitter.com/search?q=" + encodeURIComponent(getSoloThemeTag()) + "&f=top", "_blank", "noopener,noreferrer");
+    }
+
+    // =========================================================================
+    // 8. 対戦モード進行（2〜4人・3回戦・多数決投票）
+    // =========================================================================
+    function startMultiGame() {
+      const shortage = deckShortage("multi");
+      if (shortage) { showToast(shortage); return; }
+      SFX.submit();
+      const n = state.setup.playerCount;
+      state.round = 1;
+      state.position = shuffle(POSITIONS)[0];
+      state.flawDeck = shuffle(activeFlaws());
+
+      const deck = shuffle(activeStrengths());
+      state.players = [];
+      let cursor = 0;
+
+      for (let i = 0; i < n; i++) {
+        const cfg = state.setup.players[i];
+        const drawCount = state.setup.multiJoker ? 9 : 10;
+        const hand = deck.slice(cursor, cursor + drawCount);
+        cursor += drawCount;
+        if (state.setup.multiJoker) hand.push(JOKER_ID);
+
+        state.players.push({
+          id: i,
+          name: (cfg.name || "").trim() || defaultPlayerName(i, cfg.isAI),
+          isAI: cfg.isAI,
+          hand,
+          selectedIndices: [],
+          jokerText: "",
+          selected: [],
+          score: 0
+        });
+      }
+
+      setupRound();
+    }
+
+    function setupRound() {
+      state.players.forEach(p => {
+        p.selectedIndices = [];
+        p.jokerText = "";
+        p.selected = [];
+      });
+      state.flaws = {
+        visible: state.flawDeck.pop(),
+        hidden: state.setup.rule === "blackjack" ? state.flawDeck.pop() : null,
+        revealed: false,
+        revealing: false
+      };
+      state.voting = {
+        voterIndex: 0,
+        candidates: [],
+        votes: [],
+        counts: {},
+        tied: [],
+        winnerIdx: null,
+        isRunoff: false,
+        resolved: false,
+        summary: ""
+      };
+      advanceTurn(0);
+    }
+
+    function advanceTurn(idx) {
+      if (idx >= state.players.length) {
+        state.phase = "reveal";
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      state.turnIndex = idx;
+      const p = state.players[idx];
+      if (p.isAI) {
+        const move = computeCPUMove(p);
+        p.selected = move.indices.map(i => ({
+          text: p.hand[i] === JOKER_ID ? move.jokerText : p.hand[i],
+          isJoker: p.hand[i] === JOKER_ID
+        }));
+        p.hand = p.hand.filter((_, i) => !move.indices.includes(i));
+        advanceTurn(idx + 1);
+      } else {
+        state.phase = humanCount() >= 2 ? "cover" : "turn";
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    function toggleMultiCard(cardIdx) {
+      const p = state.players[state.turnIndex];
+      const card = p.hand[cardIdx];
+      if (isContradicting(card, [state.flaws.visible])) {
+        SFX.buzzer();
+        showToast("短所と矛盾するため選べません");
+        return;
+      }
+      const pos = p.selectedIndices.indexOf(cardIdx);
+      if (pos >= 0) {
+        p.selectedIndices.splice(pos, 1);
+        SFX.deselect();
+      } else {
+        p.selectedIndices.push(cardIdx);
+        if (card === JOKER_ID) {
+          SFX.joker();
+          FX.sparkleJoker();
+        } else {
+          SFX.select();
+        }
+      }
+      render();
+    }
+
+    function submitMultiTurn() {
+      const p = state.players[state.turnIndex];
+      const usableCount = p.hand.filter(c => !isContradicting(c, [state.flaws.visible])).length;
+      if (usableCount > 0 && p.selectedIndices.length === 0) {
+        SFX.buzzer();
+        showToast("長所カードを1枚以上選んでください");
+        return;
+      }
+      const hasJoker = p.selectedIndices.some(i => p.hand[i] === JOKER_ID);
+      if (hasJoker && !p.jokerText.trim()) {
+        SFX.buzzer();
+        showToast("JOKERの長所を入力してください");
+        return;
+      }
+      if (hasJoker) {
+        SFX.joker();
+        FX.sparkleJoker();
+      } else {
+        SFX.submit();
+      }
+
+      p.selected = p.selectedIndices.map(i => ({
+        text: p.hand[i] === JOKER_ID ? p.jokerText.trim() : p.hand[i],
+        isJoker: p.hand[i] === JOKER_ID
+      }));
+      p.hand = p.hand.filter((_, i) => !p.selectedIndices.includes(i));
+      advanceTurn(state.turnIndex + 1);
+    }
+
+    function revealHiddenFlaw() {
+      if (state.flaws.revealed || state.flaws.revealing) return;
+      state.flaws.revealing = true;
+      const wrap = document.getElementById("multi-flip-wrap");
+      const btn = document.getElementById("multi-reveal-btn");
+      if (btn) btn.disabled = true;
+      if (wrap) wrap.classList.add("suspense");
+      SFX.suspenseRoll();
+
+      setTimeout(() => {
+        state.flaws.revealing = false;
+        state.flaws.revealed = true;
+        SFX.revealImpact();
+        FX.flash("crimson");
+        FX.shockwave();
+        FX.shakeScreen();
+        render();
+      }, 750);
+    }
+
+    function startVoting(candidates, isRunoff) {
+      if (state.setup.rule === "blackjack" && !state.flaws.revealed) {
+        SFX.buzzer();
+        showToast("先に2つ目の短所をめくってください");
+        return;
+      }
+      SFX.select();
+      state.voting = {
+        voterIndex: 0,
+        candidates: candidates || state.players.map((_, i) => i),
+        votes: [],
+        counts: {},
+        tied: [],
+        winnerIdx: null,
+        isRunoff: !!isRunoff,
+        resolved: false,
+        summary: ""
+      };
+      advanceVoter(0);
+    }
+
+    function advanceVoter(idx) {
+      if (idx >= state.players.length) {
+        tallyVotes();
+        return;
+      }
+      state.voting.voterIndex = idx;
+      const voter = state.players[idx];
+      if (voter.isAI) {
+        const target = computeCPUVote(idx, state.voting.candidates);
+        state.voting.votes.push({ voterIdx: idx, voterName: voter.name, targetIdx: target });
+        advanceVoter(idx + 1);
+      } else {
+        state.phase = humanCount() >= 2 ? "vote_cover" : "vote";
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    function castVote(targetIdx) {
+      const voter = state.players[state.voting.voterIndex];
+      SFX.vote();
+      state.voting.votes.push({
+        voterIdx: state.voting.voterIndex,
+        voterName: voter.name,
+        targetIdx
+      });
+      advanceVoter(state.voting.voterIndex + 1);
+    }
+
+    function tallyVotes() {
+      const counts = {};
+      state.voting.candidates.forEach(c => { counts[c] = 0; });
+      state.voting.votes.forEach(v => {
+        if (counts[v.targetIdx] !== undefined) counts[v.targetIdx] += 1;
+      });
+      state.voting.counts = counts;
+
+      const maxVotes = Math.max.apply(null, state.voting.candidates.map(c => counts[c]));
+      const tops = state.voting.candidates.filter(c => counts[c] === maxVotes);
+
+      if (tops.length === 1) {
+        const w = tops[0];
+        state.players[w].score += 1;
+        state.voting.winnerIdx = w;
+        state.voting.resolved = true;
+        state.voting.summary = "👑 " + state.players[w].name + " の勝利！（" + maxVotes + "票・+1pt）";
+        SFX.roundWin();
+        FX.confetti(70);
+      } else {
+        state.voting.tied = tops;
+        state.voting.resolved = false;
+        state.voting.summary = "同票になりました！決着方法を選んでください。";
+        SFX.gong();
+      }
+      state.phase = "tally";
+      render();
+      animateTallyBars();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function animateTallyBars() {
+      requestAnimationFrame(() => {
+        document.querySelectorAll(".bar-fill[data-pct]").forEach(el => {
+          el.style.width = el.getAttribute("data-pct") + "%";
+        });
+      });
+    }
+
+    function resolveTieByCardCount() {
+      const tied = state.voting.tied;
+      const minLen = Math.min.apply(null, tied.map(i => state.players[i].selected.length));
+      const winners = tied.filter(i => state.players[i].selected.length === minLen);
+      state.voting.resolved = true;
+      if (winners.length === 1) {
+        const w = winners[0];
+        state.players[w].score += 1;
+        state.voting.winnerIdx = w;
+        state.voting.summary = "👑 原作ルール（最少枚数：" + minLen + "枚）により " + state.players[w].name + " の勝利！（+1pt）";
+        SFX.roundWin();
+        FX.confetti(70);
+      } else {
+        state.voting.summary = "得票数・枚数（" + minLen + "枚）ともに同じため引き分け（0pt）";
+        SFX.select();
+      }
+      render();
+      animateTallyBars();
+    }
+
+    function nextRoundOrFinal() {
+      SFX.select();
+      if (state.round < state.maxRounds) {
+        state.round += 1;
+        setupRound();
+      } else {
+        SFX.grandWin();
+        FX.confetti(140);
+        state.phase = "final";
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    function buildMultiShareText() {
+      const maxScore = Math.max.apply(null, state.players.map(p => p.score));
+      const winners = state.players.filter(p => p.score === maxScore).map(p => p.name).join("・");
+      const scoreLines = state.players.map(p => p.name + "：" + p.score + "pt").join(" / ");
+      return "【N長1短ゲーム 3回戦結果】\nポジション：" + state.position.name + "\n優勝：" + winners + "\nスコア：" + scoreLines + "\n#N長1短ゲーム";
+    }
+
+    function returnToTitle() {
+      SFX.deselect();
+      state.phase = "title";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // =========================================================================
+    // 9. 共通パーツ＆画面レンダリング
+    // =========================================================================
+    function renderTopbar() {
+      const bar = document.getElementById("topbar");
+      if (!bar) return;
+      const isTitle = state.phase === "title";
+      const isMulti = state.setup.mode === "multi" && !isTitle && state.phase.indexOf("solo") !== 0;
+
+      bar.innerHTML =
+        '<div class="topbar-inner">' +
+          '<div class="topbar-left">' +
+            (!isTitle ? '<button type="button" class="btn subtle" onclick="returnToTitle()">← タイトル</button>' : '') +
+            '<span class="brand-mini">◆ N長1短ゲーム</span>' +
+            (isMulti ? '<span class="pill">Round ' + state.round + ' / ' + state.maxRounds + '</span>' : '') +
+          '</div>' +
+          '<div class="topbar-right">' +
+            '<button type="button" class="btn subtle" onclick="openRuleModal()">📖 ルール</button>' +
+            '<button type="button" class="sound-btn ' + (SFX.enabled ? '' : 'off') + '" onclick="toggleSound()">' +
+              (SFX.enabled ? '🔊 音 ON' : '🔇 音 OFF') +
+            '</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function viewPositionBanner(pos) {
+      return (
+        '<section class="position-banner ' + pos.cls + '" aria-label="ポジション">' +
+          '<div class="position-icon">' + pos.icon + '</div>' +
+          '<div class="position-body">' +
+            '<div class="position-kicker">POSITION / 許容ライン</div>' +
+            '<div class="position-name">' + esc(pos.name) + '</div>' +
+            '<div class="position-sub">' + esc(pos.desc) + '</div>' +
+          '</div>' +
+        '</section>'
+      );
+    }
+
+    function viewScoreStrip() {
+      return (
+        '<div class="score-strip">' +
+          state.players.map((p, i) => {
+            const isActive = (state.phase === "turn" || state.phase === "cover") && state.turnIndex === i;
+            return (
+              '<div class="score-chip ' + (isActive ? 'active' : '') + '">' +
+                '<span><strong>' + esc(p.name) + '</strong> <span class="muted">(' + p.hand.length + '枚)</span></span>' +
+                '<strong style="color:var(--gold-light);">' + p.score + 'pt</strong>' +
+              '</div>'
+            );
+          }).join("") +
+        '</div>'
+      );
+    }
+
+    function viewMultiFlaws(allowRevealBtn) {
+      const isBJ = state.setup.rule === "blackjack";
+      return (
+        '<div class="flaw-grid">' +
+          '<div class="flaw-card">' +
+            '<div class="flaw-kicker">短所 ' + (isBJ ? '①' : '') + '</div>' +
+            '<div class="flaw-text">' + esc(state.flaws.visible) + '</div>' +
+          '</div>' +
+          (isBJ ? (
+            '<div id="multi-flip-wrap" class="flip-wrap">' +
+              '<div class="flip-inner ' + (state.flaws.revealed ? 'flipped' : '') + '">' +
+                '<div class="flip-face flip-front">' +
+                  '<div style="font-size:11px; font-weight:900; letter-spacing:0.12em;">◆ 短所 ②（裏向き） ◆</div>' +
+                  (allowRevealBtn
+                    ? '<button id="multi-reveal-btn" type="button" class="btn crimson" style="margin-top:8px;" onclick="revealHiddenFlaw()">🃏 2つ目の短所をめくる</button>'
+                    : '<div style="font-size:12px; margin-top:4px; opacity:0.85;">全員の提出後にオープン</div>') +
+                '</div>' +
+                '<div class="flip-face flip-back">' +
+                  '<div class="flaw-kicker">短所 ②（オープン）</div>' +
+                  '<div class="flaw-text">' + esc(state.flaws.hidden || "") + '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          ) : '') +
+        '</div>'
+      );
+    }
+
+    function renderStickyBar() {
+      const bar = document.getElementById("sticky-bar");
+      if (!bar) return;
+      if (state.phase === "solo_turn") {
+        const n = state.solo.selectedIndices.length;
+        bar.style.display = "block";
+        bar.innerHTML =
+          '<div class="sticky-bar-inner">' +
+            '<span class="pill">選択中：' + n + '枚</span>' +
+            '<button type="button" class="btn primary" style="flex:1; max-width:340px;" onclick="submitSoloTurn()">この' + n + '枚で提出する</button>' +
+          '</div>';
+      } else if (state.phase === "turn") {
+        const p = state.players[state.turnIndex];
+        const n = p.selectedIndices.length;
+        bar.style.display = "block";
+        bar.innerHTML =
+          '<div class="sticky-bar-inner">' +
+            '<span class="pill">選択中：' + n + '枚</span>' +
+            '<button type="button" class="btn primary" style="flex:1; max-width:340px;" onclick="submitMultiTurn()">この' + n + '枚で決定する</button>' +
+          '</div>';
+      } else {
+        bar.style.display = "none";
+        bar.innerHTML = "";
+      }
+    }
+
+    function render() {
+      renderTopbar();
+      renderStickyBar();
+      const app = document.getElementById("app");
+      if (!app) return;
+      switch (state.phase) {
+        case "title": app.innerHTML = viewTitle(); break;
+        case "solo_turn": app.innerHTML = viewSoloTurn(); break;
+        case "solo_result": app.innerHTML = viewSoloResult(); break;
+        case "cover": app.innerHTML = viewCover(); break;
+        case "turn": app.innerHTML = viewTurn(); break;
+        case "reveal": app.innerHTML = viewReveal(); break;
+        case "vote_cover": app.innerHTML = viewVoteCover(); break;
+        case "vote": app.innerHTML = viewVote(); break;
+        case "tally": app.innerHTML = viewTally(); break;
+        case "final": app.innerHTML = viewFinal(); break;
+      }
+    }
+
+    // --- タイトル画面 ---
+    function viewTitle() {
+      const s = state.setup;
+      return (
+        '<div class="hero">' +
+          '<div class="hero-emblem">◆ CLASSIC TABLETOP CARD GAME ◆</div>' +
+          '<h1 class="hero-title">N長1短ゲーム</h1>' +
+          '<p class="hero-sub">指定されたポジションで、強烈な「短所」を手札の「長所」で相殺せよ。<br>より少ない枚数で「これなら許せる」と思わせた人の勝ち。</p>' +
+          '<p class="hero-sub" style="font-size:12px;opacity:.85;margin-top:6px">v0.0.1｜非公式ファンメイド版｜原案：たむらかえさん（<a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">どんじゃす #16</a>）｜<a href="https://n-cho-1-tan-online.pages.dev/terms.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">免責事項</a></p>' +
+          '<div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">' +
+            '<button type="button" class="btn subtle" onclick="openRuleModal()">📖 ルール説明</button>' +
+            '<a class="btn primary" href="https://n-cho-1-tan-online.pages.dev/">🌐 オンライン対戦（N長1短 online）</a>' +
+            '<button type="button" class="btn subtle" onclick="openDeckModal()">🃏 デッキ編集（短所' + activeFlaws().length + '・長所' + activeStrengths().length + '）</button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          '<div class="setting-group">' +
+            '<span class="setting-label">モード選択</span>' +
+            '<div class="seg-grid">' +
+              '<button type="button" class="seg-btn ' + (s.mode === "solo" ? "active" : "") + '" onclick="SFX.select(); state.setup.mode=\'solo\'; render();">ソロモード（SNSシェア）</button>' +
+              '<button type="button" class="seg-btn ' + (s.mode === "multi" ? "active" : "") + '" onclick="SFX.select(); state.setup.mode=\'multi\'; render();">対戦モード（2〜4人）</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="setting-group">' +
+            '<span class="setting-label">ルール</span>' +
+            '<div class="seg-grid">' +
+              '<button type="button" class="seg-btn ' + (s.rule === "normal" ? "active" : "") + '" onclick="SFX.select(); state.setup.rule=\'normal\'; render();">N長1短（通常）</button>' +
+              '<button type="button" class="seg-btn ' + (s.rule === "blackjack" ? "active" : "") + '" onclick="SFX.select(); state.setup.rule=\'blackjack\'; render();">N長2短（ブラックジャック）</button>' +
+            '</div>' +
+          '</div>' +
+
+          (s.mode === "solo" ? (
+            '<div class="setting-group">' +
+              '<span class="setting-label">ジョーカー（自由記述の長所カード1枚）</span>' +
+              '<div class="seg-grid">' +
+                '<button type="button" class="seg-btn ' + (!s.soloJoker ? "active" : "") + '" onclick="SFX.select(); state.setup.soloJoker=false; render();">OFF</button>' +
+                '<button type="button" class="seg-btn ' + (s.soloJoker ? "active" : "") + '" onclick="SFX.joker(); FX.sparkleJoker(); state.setup.soloJoker=true; render();">ON</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="setting-group">' +
+              '<div class="muted" style="background:rgba(0,0,0,0.28); padding:11px 13px; border-radius:10px; border:1px solid rgba(212,175,55,0.25);">' +
+                '遊ぶたびにランダムなポジション・短所・手札10枚が配られます。結果を画像付きで𝕏にシェアし、同じ条件のプレイヤーといいね数で勝負できます。' +
+              '</div>' +
+            '</div>'
+          ) : (
+            '<div class="setting-group">' +
+              '<span class="setting-label">ジョーカー（全員の手札に1枚）</span>' +
+              '<div class="seg-grid">' +
+                '<button type="button" class="seg-btn ' + (!s.multiJoker ? "active" : "") + '" onclick="SFX.select(); state.setup.multiJoker=false; render();">OFF</button>' +
+                '<button type="button" class="seg-btn ' + (s.multiJoker ? "active" : "") + '" onclick="SFX.joker(); FX.sparkleJoker(); state.setup.multiJoker=true; render();">ON</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="setting-group">' +
+              '<span class="setting-label">参加人数</span>' +
+              '<div class="seg-row">' +
+                [2, 3, 4].map(n => (
+                  '<button type="button" class="seg-btn ' + (s.playerCount === n ? "active" : "") + '" onclick="SFX.select(); state.setup.playerCount=' + n + '; render();">' + n + '人</button>'
+                )).join("") +
+              '</div>' +
+            '</div>' +
+            '<div class="setting-group">' +
+              '<span class="setting-label">プレイヤー設定</span>' +
+              Array.from({ length: s.playerCount }).map((_, i) => {
+                const p = s.players[i];
+                return (
+                  '<div class="player-row">' +
+                    '<span class="player-badge">P' + (i + 1) + '</span>' +
+                    '<input type="text" maxlength="12" value="' + esc(p.name) + '" oninput="state.setup.players[' + i + '].name=this.value" />' +
+                    '<button type="button" class="role-btn ' + (!p.isAI ? "human" : "") + '" onclick="togglePlayerRole(' + i + ')">' +
+                      (p.isAI ? "CPU" : "人間") +
+                    '</button>' +
+                  '</div>'
+                );
+              }).join("") +
+            '</div>'
+          )) +
+
+          '<button type="button" class="btn primary block" style="margin-top:8px;" onclick="' + (s.mode === "solo" ? "startSoloGame()" : "startMultiGame()") + '">' +
+            (s.mode === "solo" ? "ソロモードをはじめる" : "対戦をはじめる（3回戦）") +
+          '</button>' +
+        '</div>'
+      );
+    }
+
+    // --- ソロ：手札選択 ---
+    function viewSoloTurn() {
+      const s = state.solo;
+      const hasJoker = s.selectedIndices.some(i => s.hand[i] === JOKER_ID);
+
+      return (
+        viewPositionBanner(s.position) +
+        '<div class="flaw-grid">' +
+          '<div class="flaw-card">' +
+            '<div class="flaw-kicker">短所 ' + (s.hiddenFlaw ? '①' : '') + '</div>' +
+            '<div class="flaw-text">' + esc(s.visibleFlaw) + '</div>' +
+          '</div>' +
+          (s.hiddenFlaw ? (
+            '<div class="flip-wrap">' +
+              '<div class="flip-inner">' +
+                '<div class="flip-face flip-front">' +
+                  '<div style="font-size:11px; font-weight:900; letter-spacing:0.12em;">◆ 短所 ②（裏向き） ◆</div>' +
+                  '<div style="font-size:12px; margin-top:4px; opacity:0.85;">提出後にめくることができます</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          ) : '') +
+        '</div>' +
+
+        '<div class="panel" style="padding:12px 15px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+          '<strong>手札10枚から相殺できる長所を選択</strong>' +
+          '<span class="pill">選択中：' + s.selectedIndices.length + '枚</span>' +
+        '</div>' +
+
+        '<div class="hand-grid">' +
+          s.hand.map((card, i) => {
+            const isJoker = card === JOKER_ID;
+            const order = s.selectedIndices.indexOf(i);
+            const isSel = order >= 0;
+            const isBlk = isContradicting(card, [s.visibleFlaw]);
+            return (
+              '<button type="button" class="card-btn ' + (isJoker ? 'joker ' : '') + (isSel ? 'selected ' : '') + (isBlk ? 'blocked' : '') + '" onclick="toggleSoloCard(' + i + ')">' +
+                '<div class="card-top">' +
+                  '<span>' + (isJoker ? '👑 JOKER' : '長所') + '</span>' +
+                  (isSel ? '<span class="order-badge">' + (order + 1) + '</span>' : '') +
+                '</div>' +
+                '<div class="card-text">' + (isJoker ? '自由入力の切り札' : esc(card)) + '</div>' +
+                (isBlk ? '<span class="contra-stamp">矛盾NG</span>' : '') +
+              '</button>'
+            );
+          }).join("") +
+        '</div>' +
+
+        (hasJoker ? (
+          '<div class="panel" style="border-color:var(--gold); background:rgba(36,21,56,0.86);">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+              '<label class="setting-label" for="solo-joker-input" style="margin:0;">👑 JOKER：オリジナル長所を入力</label>' +
+              '<button type="button" class="btn subtle" onclick="summonJokerIdea(\'solo\')">🎲 切り札アイデアを召喚</button>' +
+            '</div>' +
+            '<input id="solo-joker-input" type="text" maxlength="40" value="' + esc(s.jokerText) + '" oninput="state.solo.jokerText=this.value" placeholder="例：短所すら愛嬌に見える圧倒的な人柄" />' +
+          '</div>'
+        ) : '')
+      );
+    }
+
+    // --- ソロ：結果＆SNSシェア ---
+    function viewSoloResult() {
+      const s = state.solo;
+      const themeTag = getSoloThemeTag();
+      const hasPostContra = s.hiddenFlaw && s.hiddenRevealed && s.selectedCards.some(c => !c.isJoker && isContradicting(c.text, [s.hiddenFlaw]));
+
+      return (
+        viewPositionBanner(s.position) +
+        '<div class="flaw-grid">' +
+          '<div class="flaw-card">' +
+            '<div class="flaw-kicker">短所 ' + (s.hiddenFlaw ? '①' : '') + '</div>' +
+            '<div class="flaw-text">' + esc(s.visibleFlaw) + '</div>' +
+          '</div>' +
+          (s.hiddenFlaw ? (
+            '<div id="solo-flip-wrap" class="flip-wrap">' +
+              '<div id="solo-flip-inner" class="flip-inner ' + (s.hiddenRevealed ? 'flipped' : '') + '">' +
+                '<div class="flip-face flip-front">' +
+                  '<div style="font-size:11px; font-weight:900; letter-spacing:0.12em;">◆ 短所 ②（裏向き） ◆</div>' +
+                  '<button id="solo-reveal-btn" type="button" class="btn crimson" style="margin-top:8px;" onclick="triggerSoloReveal()">🃏 2つ目の短所をめくる</button>' +
+                '</div>' +
+                '<div class="flip-face flip-back">' +
+                  '<div class="flaw-kicker">短所 ②（オープン）</div>' +
+                  '<div class="flaw-text">' + esc(s.hiddenFlaw) + '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          ) : '') +
+        '</div>' +
+
+        '<div class="panel panel-ivory">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">' +
+            '<strong>出した長所（' + s.selectedCards.length + '枚）</strong>' +
+            '<span class="pill ivory">' + esc(themeTag) + '</span>' +
+          '</div>' +
+          '<div class="chip-list" style="margin-bottom:12px;">' +
+            s.selectedCards.map(c => (
+              '<span class="chip ' + (c.isJoker ? 'joker' : '') + '">' + (c.isJoker ? '👑 ' : '') + esc(c.text) + '</span>'
+            )).join("") +
+          '</div>' +
+          '<div id="solo-contra-warn" class="contra-stamp" style="display:' + (hasPostContra ? 'inline-block' : 'none') + '; margin-bottom:12px;">' +
+            '⚠️ 矛盾発生！2つ目の短所と矛盾する長所があります' +
+          '</div>' +
+
+          '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+            '<label for="solo-comment" style="font-size:12px; font-weight:800; color:var(--emerald);">ひと言コメント（画像と𝕏投稿に反映）</label>' +
+            '<span id="solo-comment-cnt" class="muted-dark">' + s.comment.length + ' / 80</span>' +
+          '</div>' +
+          '<textarea id="solo-comment" rows="2" maxlength="80" inputmode="text" oncompositionstart="isComposing=true" oncompositionend="onSoloCommentCompEnd(this.value)" oninput="onSoloCommentInput(this.value)" onblur="refreshSoloOutputs()" placeholder="例：これなら短所も許せる！">' + esc(s.comment) + '</textarea>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          '<div class="setting-label">シェア用リザルト画像（スマホは長押しで保存できます）</div>' +
+          '<img id="solo-img" class="share-img" alt="N長1短ゲーム リザルト画像" />' +
+
+          '<div class="btn-grid" style="margin-top:14px;">' +
+            '<button type="button" class="btn primary" onclick="openSoloXPost()">𝕏 に投稿する</button>' +
+            '<button type="button" class="btn navy" onclick="openSoloXSearch()">同じ条件の投稿を𝕏で検索</button>' +
+            '<a id="solo-dl" class="btn" href="#" download="n_cho_1_tan.png">画像を保存（PNG）</a>' +
+            '<button type="button" class="btn" onclick="copyText(buildSoloShareText(), \'投稿テキストをコピーしました\')">テキストをコピー</button>' +
+          '</div>' +
+
+          '<details style="margin-top:12px;">' +
+            '<summary class="muted" style="cursor:pointer;">投稿テキストを確認</summary>' +
+            '<pre id="solo-text-preview" style="white-space:pre-wrap; font-family:inherit; font-size:12px; background:rgba(0,0,0,0.35); color:var(--ivory); padding:10px; border-radius:8px; margin-top:6px;"></pre>' +
+          '</details>' +
+        '</div>' +
+
+        '<div class="btn-grid">' +
+          '<button type="button" class="btn primary" onclick="startSoloGame()">別のお題で遊ぶ</button>' +
+          '<button type="button" class="btn" onclick="returnToTitle()">タイトルに戻る</button>' +
+        '</div>'
+      );
+    }
+
+    // --- 対戦：プライバシーカバー ---
+    function viewCover() {
+      const p = state.players[state.turnIndex];
+      return (
+        viewPositionBanner(state.position) +
+        viewScoreStrip() +
+        '<div class="panel cover-box">' +
+          '<div class="hero-emblem">◆ NEXT PLAYER ◆</div>' +
+          '<h2 style="margin:6px 0 20px; font-size:24px; color:var(--gold-light);">' + esc(p.name) + ' の番です</h2>' +
+          '<button type="button" class="btn primary" onclick="SFX.select(); state.phase=\'turn\'; render();">タップして手札を表示</button>' +
+        '</div>'
+      );
+    }
+
+    // --- 対戦：人間ターン ---
+    function viewTurn() {
+      const p = state.players[state.turnIndex];
+      const rem = state.maxRounds - state.round + 1;
+      const hasJoker = p.selectedIndices.some(i => p.hand[i] === JOKER_ID);
+
+      return (
+        viewPositionBanner(state.position) +
+        viewScoreStrip() +
+        viewMultiFlaws(false) +
+
+        '<div class="panel" style="padding:12px 15px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+          '<div><strong>' + esc(p.name) + '</strong> の手札 <span class="muted">（残り' + rem + '回戦で配分）</span></div>' +
+          '<span class="pill">選択中：' + p.selectedIndices.length + '枚</span>' +
+        '</div>' +
+
+        '<div class="hand-grid">' +
+          p.hand.map((card, i) => {
+            const isJoker = card === JOKER_ID;
+            const order = p.selectedIndices.indexOf(i);
+            const isSel = order >= 0;
+            const isBlk = isContradicting(card, [state.flaws.visible]);
+            return (
+              '<button type="button" class="card-btn ' + (isJoker ? 'joker ' : '') + (isSel ? 'selected ' : '') + (isBlk ? 'blocked' : '') + '" onclick="toggleMultiCard(' + i + ')">' +
+                '<div class="card-top">' +
+                  '<span>' + (isJoker ? '👑 JOKER' : '長所') + '</span>' +
+                  (isSel ? '<span class="order-badge">' + (order + 1) + '</span>' : '') +
+                '</div>' +
+                '<div class="card-text">' + (isJoker ? '自由入力の切り札' : esc(card)) + '</div>' +
+                (isBlk ? '<span class="contra-stamp">矛盾NG</span>' : '') +
+              '</button>'
+            );
+          }).join("") +
+        '</div>' +
+
+        (hasJoker ? (
+          '<div class="panel" style="border-color:var(--gold); background:rgba(36,21,56,0.86);">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+              '<label class="setting-label" for="multi-joker-input" style="margin:0;">👑 JOKER：オリジナル長所を入力</label>' +
+              '<button type="button" class="btn subtle" onclick="summonJokerIdea(\'multi\')">🎲 切り札アイデアを召喚</button>' +
+            '</div>' +
+            '<input id="multi-joker-input" type="text" maxlength="40" value="' + esc(p.jokerText) + '" oninput="state.players[state.turnIndex].jokerText=this.value" placeholder="例：短所すら愛嬌に見える圧倒的な人柄" />' +
+          '</div>'
+        ) : '')
+      );
+    }
+
+    // --- 対戦：プレゼン一覧 ---
+    function viewReveal() {
+      const needFlip = state.setup.rule === "blackjack" && !state.flaws.revealed;
+
+      return (
+        viewPositionBanner(state.position) +
+        viewScoreStrip() +
+        viewMultiFlaws(true) +
+
+        '<div class="pres-grid">' +
+          state.players.map(p => {
+            const hasPostContra = state.flaws.revealed && p.selected.some(c => !c.isJoker && isContradicting(c.text, [state.flaws.hidden]));
+            return (
+              '<div class="pres-card">' +
+                '<div>' +
+                  '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:9px;">' +
+                    '<strong style="font-size:15px;">' + esc(p.name) + '</strong>' +
+                    '<span class="pill ivory">' + p.selected.length + '枚</span>' +
+                  '</div>' +
+                  '<div class="chip-list">' +
+                    (p.selected.length > 0
+                      ? p.selected.map(c => '<span class="chip ' + (c.isJoker ? 'joker' : '') + '">' + (c.isJoker ? '👑 ' : '') + esc(c.text) + '</span>').join("")
+                      : '<span class="muted-dark">カードなし</span>') +
+                  '</div>' +
+                  (hasPostContra ? '<span class="contra-stamp">⚠️ 矛盾発生！</span>' : '') +
+                '</div>' +
+              '</div>'
+            );
+          }).join("") +
+        '</div>' +
+
+        (needFlip
+          ? '<button type="button" class="btn crimson block" onclick="revealHiddenFlaw()">🃏 2つ目の短所をめくる</button>'
+          : '<button type="button" class="btn primary block" onclick="startVoting()">全員で多数決投票へ進む</button>')
+      );
+    }
+
+    // --- 投票カバー ---
+    function viewVoteCover() {
+      const voter = state.players[state.voting.voterIndex];
+      return (
+        viewPositionBanner(state.position) +
+        '<div class="panel cover-box">' +
+          '<div class="hero-emblem">◆ ' + (state.voting.isRunoff ? '決選投票' : '多数決投票') + ' ◆</div>' +
+          '<h2 style="margin:6px 0 20px; font-size:24px; color:var(--gold-light);">' + esc(voter.name) + ' の投票です</h2>' +
+          '<button type="button" class="btn primary" onclick="SFX.select(); state.phase=\'vote\'; render();">タップして投票画面を開く</button>' +
+        '</div>'
+      );
+    }
+
+    // --- 投票画面 ---
+    function viewVote() {
+      const voterIdx = state.voting.voterIndex;
+      const voter = state.players[voterIdx];
+      const activeFlaws = [state.flaws.visible, state.flaws.revealed ? state.flaws.hidden : null].filter(Boolean);
+      const otherCandidates = state.voting.candidates.slice();
+      const displayCandidates = otherCandidates.length > 0 ? otherCandidates : state.voting.candidates;
+
+      return (
+        viewPositionBanner(state.position) +
+        viewMultiFlaws(false) +
+
+        '<div class="panel" style="padding:13px 16px;">' +
+          '<strong>' + esc(voter.name) + '</strong> の1票：一番「これなら許せる」と思う回答をタップしてください。' +
+        '</div>' +
+
+        '<div class="pres-grid">' +
+          displayCandidates.map(idx => {
+            const p = state.players[idx];
+            const hasContra = p.selected.some(c => !c.isJoker && isContradicting(c.text, activeFlaws));
+            return (
+              '<div class="pres-card votable" onclick="castVote(' + idx + ')">' +
+                '<div>' +
+                  '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:9px;">' +
+                    '<strong style="font-size:15px;">' + esc(p.name) + (idx === voterIdx ? ' <span class="muted">（自分）</span>' : '') + '</strong>' +
+                    '<span class="pill ivory">' + p.selected.length + '枚</span>' +
+                  '</div>' +
+                  '<div class="chip-list">' +
+                    (p.selected.length > 0
+                      ? p.selected.map(c => '<span class="chip ' + (c.isJoker ? 'joker' : '') + '">' + (c.isJoker ? '👑 ' : '') + esc(c.text) + '</span>').join("")
+                      : '<span class="muted-dark">カードなし</span>') +
+                  '</div>' +
+                  (hasContra ? '<span class="contra-stamp">⚠️ 矛盾発生！</span>' : '') +
+                '</div>' +
+                '<button type="button" class="btn primary block" style="margin-top:4px;">' + esc(p.name) + ' に投票する</button>' +
+              '</div>'
+            );
+          }).join("") +
+        '</div>'
+      );
+    }
+
+    // --- 開票画面 ---
+    function viewTally() {
+      const v = state.voting;
+      const total = v.votes.length || 1;
+
+      return (
+        viewPositionBanner(state.position) +
+        viewMultiFlaws(false) +
+        (v.resolved ? '<div class="brass-banner">' + esc(v.summary) + '</div>' : '') +
+
+        '<div class="panel">' +
+          '<h2 style="margin:0 0 14px; font-size:18px; color:var(--gold-light);">◆ 開票結果（全' + total + '票）</h2>' +
+          v.candidates.map(idx => {
+            const p = state.players[idx];
+            const c = v.counts[idx] || 0;
+            const pct = Math.round((c / total) * 100);
+            const isWin = v.winnerIdx === idx;
+            return (
+              '<div style="margin-bottom:13px; padding:' + (isWin ? '10px 12px' : '0') + '; border-radius:10px; ' + (isWin ? 'background:rgba(212,175,55,0.16); border:1.5px solid var(--gold);' : '') + '">' +
+                '<div style="display:flex; justify-content:space-between; font-size:14px;">' +
+                  '<span>' + (isWin ? '👑 ' : '') + '<strong>' + esc(p.name) + '</strong> <span class="muted">（' + p.selected.length + '枚）</span></span>' +
+                  '<strong style="color:var(--gold-light);">' + c + '票</strong>' +
+                '</div>' +
+                '<div class="bar-track"><div class="bar-fill" data-pct="' + pct + '"></div></div>' +
+              '</div>'
+            );
+          }).join("") +
+
+          '<div style="margin-top:16px; padding-top:12px; border-top:1px solid rgba(212,175,55,0.3);">' +
+            '<div class="setting-label" style="margin-bottom:8px;">投票内訳</div>' +
+            '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:7px; font-size:12.5px;">' +
+              v.votes.map(x => (
+                '<div style="background:rgba(0,0,0,0.34); border:1px solid rgba(212,175,55,0.25); padding:7px 10px; border-radius:8px;">' +
+                  esc(x.voterName) + ' → <strong style="color:var(--gold-light);">' + esc(state.players[x.targetIdx].name) + '</strong>' +
+                '</div>'
+              )).join("") +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          (!v.resolved ? (
+            '<div style="font-weight:900; font-size:15px; margin-bottom:12px; color:var(--gold-light);">' + esc(v.summary) + '</div>' +
+            '<div class="btn-grid">' +
+              '<button type="button" class="btn primary" onclick="startVoting(state.voting.tied, true)">決選投票を行う</button>' +
+              '<button type="button" class="btn" onclick="resolveTieByCardCount()">原作ルール通り少ない枚数を勝者にする</button>' +
+            '</div>'
+          ) : (
+            '<button type="button" class="btn primary block" onclick="nextRoundOrFinal()">' +
+              (state.round < state.maxRounds ? '第' + (state.round + 1) + '回戦へ進む' : '最終結果を見る') +
+            '</button>'
+          )) +
+        '</div>'
+      );
+    }
+
+    // --- 対戦：最終結果 ---
+    function viewFinal() {
+      const sorted = state.players.slice().sort((a, b) => b.score - a.score);
+      const maxScore = sorted[0].score;
+      const winners = sorted.filter(p => p.score === maxScore).map(p => p.name).join("・");
+      const shareText = buildMultiShareText();
+
+      return (
+        viewPositionBanner(state.position) +
+        '<div class="brass-banner" style="font-size:21px; padding:18px;">👑 総合優勝：' + esc(winners) + ' 👑</div>' +
+
+        '<div class="panel">' +
+          '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:9px;">' +
+            sorted.map((p, idx) => {
+              const isTop = p.score === maxScore;
+              return (
+                '<div class="pres-card ' + (isTop ? 'winner-glow' : '') + '" style="text-align:center; padding:12px; gap:4px;">' +
+                  '<div class="muted-dark" style="font-weight:800;">' + (isTop ? '👑 ' : '') + (idx + 1) + '位</div>' +
+                  '<div style="font-weight:900; font-size:15px;">' + esc(p.name) + '</div>' +
+                  '<div style="font-size:22px; font-weight:900; color:var(--emerald);">' + p.score + 'pt</div>' +
+                '</div>'
+              );
+            }).join("") +
+          '</div>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          '<h3 style="margin:0 0 4px; font-size:17px; color:var(--gold-light);">◆ 余った手札で誕生した謎の人物像</h3>' +
+          '<p class="muted" style="margin:0 0 12px;">3回戦で使われずに残った長所を合体させた人物</p>' +
+          '<div class="pres-grid" style="margin-bottom:0;">' +
+            state.players.map(p => (
+              '<div class="pres-card" style="padding:13px;">' +
+                '<div style="font-weight:900; margin-bottom:7px;">' + esc(p.name) + ' の余り手札（' + p.hand.length + '枚）</div>' +
+                (p.hand.length === 0
+                  ? '<div class="muted-dark">すべて使い切りました！</div>'
+                  : '<div class="chip-list">' + p.hand.map(c => '<span class="chip ' + (c === JOKER_ID ? 'joker' : '') + '">' + (c === JOKER_ID ? '👑 未使用JOKER' : esc(c)) + '</span>').join("") + '</div>') +
+              '</div>'
+            )).join("") +
+          '</div>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          '<div class="btn-grid">' +
+            '<a class="btn primary" target="_blank" rel="noopener noreferrer" href="https://twitter.com/intent/tweet?text=' + encodeURIComponent(shareText) + '">𝕏 に結果を投稿</a>' +
+            '<button type="button" class="btn" onclick="copyText(buildMultiShareText(), \'結果をコピーしました\')">結果テキストをコピー</button>' +
+            '<button type="button" class="btn navy" onclick="startMultiGame()">もう一度遊ぶ</button>' +
+            '<button type="button" class="btn" onclick="returnToTitle()">タイトルに戻る</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    // =========================================================================
+    // 10. 安全な初期化（DOMContentLoaded / 即時実行 両対応＋try/catch保護）
+    // =========================================================================
+    function initApp() {
+      try {
+        FX.init();
+        render();
+        loadSharedDeckFromHash();
+        window.addEventListener("hashchange", loadSharedDeckFromHash);
+      } catch (err) {
+        const app = document.getElementById("app");
+        if (app) {
+          app.innerHTML = '<div class="panel">初期化エラーが発生しました：' + esc(err && err.message ? err.message : String(err)) + '</div>';
+        }
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>

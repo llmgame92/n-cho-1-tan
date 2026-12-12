@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>自分でホストする方法｜N長1短 online（非公式ファンメイド版）</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="online.css">
+  <link rel="stylesheet" href="doc.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left"><a class="btn subtle" href="./">← N長1短 online へ</a></div>
+    </div>
+  </header>
+  <main class="container guide">
+    <div class="hero" style="padding-bottom:4px;">
+      <div class="hero-emblem">◆ SELF HOSTING ◆</div>
+      <h1 class="hero-title" style="font-size:28px;">自分でホストする方法</h1>
+      <p class="hero-sub">公開版が混み合って遊べないときや、仲間内だけで遊びたいときに。<br>サーバーを自分で立てれば、上限を気にせず遊べます。</p>
+    </div>
+
+    <div class="panel">
+      <h2>どちらにしますか？</h2>
+      <ul>
+        <li><strong>A. 家の PC で立てる</strong><span class="tag">アカウント不要</span><br>同じ Wi-Fi にいる人と遊べます。PC を起動している間だけ使えます。</li>
+        <li><strong>B. 自分の Cloudflare に置く</strong><span class="tag">無料</span><br>どこからでも遊べる自分専用の URL ができます。無料枠は自分の分だけ使えます。</li>
+      </ul>
+      <p style="margin:0;">どちらも、すぐ遊ぶだけなら<a href="https://n-cho-1-tan.pages.dev/">1台で遊ぶ版</a>（サーバー不要）もあります。</p>
+    </div>
+
+    <div class="panel">
+      <h2>準備（A・B 共通）</h2>
+      <ol>
+        <li><a href="https://nodejs.org/ja" target="_blank" rel="noopener noreferrer">Node.js</a>（20 以上）を入れます。</li>
+        <li>コード一式をダウンロードして展開します。<br>
+          <a class="btn primary" style="margin-top:6px;" href="download/n-cho-1-tan-online-v0.0.1.zip" download>⬇ n-cho-1-tan-online-v0.0.1.zip</a></li>
+        <li>ターミナル（Mac）かコマンドプロンプト（Windows）を開き、展開したフォルダへ移動して、1回だけ次を実行します。
+          <pre><code>npm install</code></pre></li>
+      </ol>
+    </div>
+
+    <div class="panel">
+      <h2>A. 家の PC で立てる</h2>
+      <pre><code>npm run dev</code></pre>
+      <ol>
+        <li>立てた PC のブラウザで <code>http://localhost:8787</code> を開きます。</li>
+        <li>ほかの人は、同じ Wi-Fi のスマホ・PC から <code>http://（立てた PC の IP アドレス）:8787</code> を開きます。
+          <ul>
+            <li>Mac：システム設定 → Wi-Fi → 接続中のネットワークの「詳細」→ IP アドレス</li>
+            <li>Windows：コマンドプロンプトで <code>ipconfig</code> →「IPv4 アドレス」</li>
+          </ul></li>
+        <li>あとはいつもどおり「部屋を作る」→ 部屋コードを伝えて入ってもらいます。</li>
+        <li>終わったら、ターミナルで <code>Ctrl + C</code> を押すと止まります。</li>
+      </ol>
+      <p class="muted" style="margin:0;">つながらないときは、PC のファイアウォールで 8787 番ポートへの接続が許可されているか確かめてください。</p>
+    </div>
+
+    <div class="panel">
+      <h2>B. 自分の Cloudflare に置く</h2>
+      <ol>
+        <li><a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener noreferrer">Cloudflare</a> の無料アカウントを作ります。</li>
+        <li>ログインして、サーバー部分を置きます。
+          <pre><code>npx wrangler login
+npm run deploy:core</code></pre></li>
+        <li>画面を置く場所を作ります（名前は英小文字とハイフンで好きなものに）。
+          <pre><code>npx wrangler pages project create my-n1tan --production-branch main</code></pre></li>
+        <li><code>site/wrangler.toml</code> の <code>name = "n-cho-1-tan-online"</code> を、いま決めた名前（例 <code>my-n1tan</code>）に書き換えます。</li>
+        <li>画面を置きます。
+          <pre><code>npm run deploy:site</code></pre></li>
+        <li>表示された <code>https://（名前）.pages.dev/</code> が自分の公開先です。友だちに送れば、どこからでも一緒に遊べます。</li>
+      </ol>
+      <h3>知っておくと安心なこと</h3>
+      <ul>
+        <li>無料プランのままなら、上限を超えても<strong>請求は来ません</strong>。その日は遊べなくなり、日本時間の午前9時に戻ります。</li>
+        <li>同じアカウントに2つ以上立てるときは、<code>core/wrangler.jsonc</code> の <code>name</code> と <code>site/wrangler.toml</code> の <code>service</code> を同じ新しい名前にそろえてください。</li>
+        <li>画面は検索エンジンに出ない設定（noindex）になっています。</li>
+      </ul>
+    </div>
+
+    <div class="panel" id="apply">
+      <h2>みんなのサーバーに載せる（任意）</h2>
+      <p>B で立てたサーバーを、公式サーバーの「みんなのサーバー」一覧に載せられます。公式が混み合っているときに、ほかの人が遊びに来られるようになります。</p>
+      <ul>
+        <li>載せられるのは <code>https://</code> で始まる公開のサーバーだけです（家の PC で立てたものは載せられません）。</li>
+        <li>申し込むと、そのサーバーで N長1短 online が動いていることを自動で確かめます。そのうえで運営者が確認し、問題がなければ載せます（数日かかることがあります）。</li>
+        <li>一覧には、サーバーの名前・URL・ひとことと、稼働中かどうかが表示されます。</li>
+        <li>取り下げたいときは<a href="terms.html#contact">お問い合わせ</a>から知らせてください。</li>
+      </ul>
+      <form id="apply-form" class="doc-form">
+        <label for="a-url">サーバーの URL</label>
+        <input id="a-url" type="url" maxlength="200" required placeholder="https://my-n1tan.pages.dev" />
+        <label for="a-name">サーバーの名前（20文字まで）</label>
+        <input id="a-name" type="text" maxlength="20" required placeholder="例：たろうサーバー" />
+        <label for="a-note">ひとこと（80文字まで・任意）</label>
+        <input id="a-note" type="text" maxlength="80" placeholder="例：平日の夜はだいたい空いています" />
+        <label class="check"><input id="a-agree" type="checkbox" required /> 自分で運営するサーバーであること、運営とデータの扱いは自分の責任であること、<a href="terms.html" target="_blank">免責事項</a>と下の「使うときのお願い」を守ることに同意します。</label>
+        <button type="submit" class="btn primary block">掲載を申し込む</button>
+        <p id="apply-result" class="doc-result" role="status"></p>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>使うときのお願い</h2>
+      <ul>
+        <li>これは YouTube『どんじゃす』の <a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer">#16</a> でたむらかえさんが発案したゲームの、<strong>非公式のファンメイド版</strong>です。どんじゃすのお二人・番組とは関係がありません。</li>
+        <li>原案のクレジット（たむらかえさん・どんじゃす #16）を消さないでください。</li>
+        <li>販売・広告などで収益を得る使い方はしないでください。</li>
+        <li>権利者の方からお申し出があった場合は、公開を止めてください。</li>
+        <li>配布しているコードは<strong>無保証</strong>です。立てたサーバーの運営・データの扱い・費用は、立てた人の責任になります（<a href="terms.html">免責事項</a>）。</li>
+      </ul>
+      <p class="muted" style="margin:0;">バージョン：v0.0.1</p>
+    </div>
+  </main>
+  <script src="doc.js"></script>
+</body>
+</html>

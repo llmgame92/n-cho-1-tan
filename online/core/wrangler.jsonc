@@ -1,0 +1,20 @@
+// 本番：Durable Objects を持つ Worker。公開 URL は持たず、Pages（site/）からサービス経由でだけ呼ばれる。
+{
+  "name": "n1tan-online-core",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "MATCH", "class_name": "Matchmaker" },
+      { "name": "BOARD", "class_name": "Board" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Matchmaker"] },
+    { "tag": "v2", "new_sqlite_classes": ["Board"] }
+  ],
+  "observability": { "enabled": true }
+}

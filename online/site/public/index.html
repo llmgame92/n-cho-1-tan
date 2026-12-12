@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="『どんじゃす』#16 でたむらかえさんが発案したカードゲーム『N長1短ゲーム』を、それぞれのスマホ・PCからオンラインで遊べるようにした非公式のファンメイド版です。">
+  <title>N長1短 online（非公式ファンメイド版）</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="online.css">
+</head>
+<body>
+  <canvas id="fx-canvas"></canvas>
+  <div id="fx-flash" class="fx-flash"></div>
+  <header id="topbar" class="topbar"></header>
+  <main id="app" class="container"></main>
+  <div id="sticky-bar" class="sticky-bar" style="display:none;"></div>
+  <div id="toast" class="toast"></div>
+
+  <div id="rule-modal" class="modal-backdrop" onclick="if(event.target===this) closeRuleModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
+      <h3 id="rule-modal-title">◆ N長1短 online の遊び方</h3>
+      <div class="rule-section-title">基本ルール</div>
+      <ul>
+        <li><strong>目的：</strong>指定された<strong>ポジション</strong>（採用面接・友達・恋人など）で、強烈な<strong>短所</strong>を持つ人物に手札の<strong>長所</strong>を足し、「これなら許せる」と思わせるゲームです。</li>
+        <li><strong>少ない枚数ほど強い：</strong>長所は1枚以上何枚でも出せますが、手札10枚を3回戦でやりくりします。</li>
+        <li><strong>矛盾NG：</strong>短所と完全に矛盾する長所（例：「キレやすい」×「絶対に怒らない」）は選べません。</li>
+      </ul>
+      <div class="rule-section-title">オンライン版の流れ</div>
+      <ul>
+        <li><strong>自作カード（30秒）：</strong>対戦の前に、自分で考えた長所・短所を3枚まで入れられます。長所は誰かの手札に、短所はこの対戦のお題に必ず出ます。</li>
+        <li><strong>長所を出す：</strong>全員が同時に、自分の端末で長所を選びます。時間切れの人は CPU が代わりに出します。</li>
+        <li><strong>投票：</strong>全員の回答を見て、一番「これなら許せる」と思う回答に1票。自分の回答にも投票できます。同票なら少ない枚数の人が勝ち、それも同じなら引き分けです。</li>
+        <li><strong>N長2短（ブラックジャック）：</strong>2枚目の短所が伏せられていて、投票のときにめくられます。</li>
+        <li><strong>ジョーカー：</strong>自由記述の長所カードです（部屋の設定で ON にできます）。</li>
+      </ul>
+      <div class="rule-section-title">マナー</div>
+      <ul>
+        <li>名前・自作カードは同じ部屋の人に表示されます。人を傷つける言葉や個人情報は書かないでください（URL は自動で消えます）。</li>
+      </ul>
+      <div class="creator-callout">
+        <div class="creator-callout-title">◆ 原案・発案者について</div>
+        『N長1短ゲーム』は、YouTubeチャンネル『どんじゃす』の <a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">#16「たむらさんが作ってきたカードゲームが面白すぎる」</a> でたむらかえさんが発案されたゲームです。<br>
+        このページは一視聴者が作った<strong>非公式のファンメイド版</strong>で、どんじゃすのお二人・番組とは関係がありません。<br>
+        権利者の方からお申し出があれば、すぐに公開を停止します。<br>
+        <span style="opacity:.8">バージョン：<span class="app-version"></span></span>
+      </div>
+      <button type="button" class="btn primary block" onclick="closeRuleModal()">閉じる</button>
+    </div>
+  </div>
+
+  <script src="fx.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

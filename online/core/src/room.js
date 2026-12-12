@@ -1,0 +1,234 @@
+// 1部屋 = 1 Durable Object。WebSocket はハイバネーションで受け、状態は毎回保存する。
+import { DurableObject } from "cloudflare:workers";
+import {
+  createRoom, addPlayer, removePlayer, startCustom, submitCustom, submitSelection, castVote,
+  advanceIfReady, onDeadline, viewFor, cleanText, deckShortage, MAX_PLAYERS, NAME_MAX_LEN
+} from "./game.js";
+import { decodeDeck } from "./deckcode.js";
+
+const IDLE_CLOSE_MS = 20 * 60 * 1000;   // 誰もつながっていない部屋はこの時間で片付ける
+const MAX_MSG_BYTES = 20000;
+
+export class GameRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.st = null;
+    // ping は Durable Object を起こさずに返す（費用がかからない）
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
+    ctx.blockConcurrencyWhile(async () => { this.st = (await ctx.storage.get("st")) || null; });
+  }
+
+  connectedIds(exclude) {
+    const set = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude) continue;
+      const a = ws.deserializeAttachment();
+      if (a && a.pid) set.add(a.pid);
+    }
+    return set;
+  }
+
+  async save() {
+    await this.ctx.storage.put("st", this.st);
+    const next = [this.st.deadline || 0, this.st.lastActive + IDLE_CLOSE_MS].filter(t => t > 0);
+    await this.ctx.storage.setAlarm(Math.min(...next));
+  }
+
+  broadcast(exclude) {
+    const connected = this.connectedIds(exclude);
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude) continue;
+      const a = ws.deserializeAttachment();
+      if (!a || !a.pid) continue;
+      try { ws.send(JSON.stringify(viewFor(this.st, a.pid, connected, now))); } catch (e) { /* 切断済み */ }
+    }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const now = Date.now();
+
+    if (url.pathname === "/init" && request.method === "POST") {
+      if (this.st) return Response.json({ error: "exists" }, { status: 409 });
+      const body = await request.json();
+      this.st = createRoom({ code: body.code, mode: body.mode, settings: body.settings, now });
+      for (const p of body.players || []) addPlayer(this.st, { name: p.name, token: p.token, isAI: false });
+      for (let i = 0; i < (body.cpu || 0); i++) addPlayer(this.st, { isAI: true });
+      // ランダムマッチは集まった時点で自作カードの入力へ進む
+      if (this.st.mode === "match") startCustom(this.st, now);
+      await this.save();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === "/info") {
+      if (!this.st) return Response.json({ exists: false }, { status: 404 });
+      return Response.json({ exists: true, status: this.st.status, players: this.st.players.length, max: MAX_PLAYERS });
+    }
+
+    if (url.pathname === "/ws") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("websocket only", { status: 426 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      const fail = (msg) => {
+        this.ctx.acceptWebSocket(server);
+        server.send(JSON.stringify({ type: "error", fatal: true, message: msg }));
+        server.close(4000, "rejected");
+        return new Response(null, { status: 101, webSocket: client });
+      };
+      if (!this.st) return fail("部屋が見つかりません（コードを確かめてください）");
+      const token = url.searchParams.get("token") || "";
+      let me = token ? this.st.players.find(p => p.token === token) : null;
+      let newToken = null;
+      if (!me) {
+        if (this.st.mode !== "room" || this.st.status !== "lobby") return fail("この部屋はすでに対戦中です");
+        if (this.st.players.length >= MAX_PLAYERS) return fail("この部屋は満員です（4人まで）");
+        me = addPlayer(this.st, { name: cleanText(url.searchParams.get("name"), NAME_MAX_LEN), isAI: false });
+        newToken = me.token;
+      }
+      // 同じ人の古い接続は閉じる（タブを2つ開いた場合など）
+      for (const ws of this.ctx.getWebSockets()) {
+        const a = ws.deserializeAttachment();
+        if (a && a.pid === me.id) { try { ws.close(4001, "replaced"); } catch (e) { /* noop */ } }
+      }
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ pid: me.id });
+      this.st.lastActive = now;
+      server.send(JSON.stringify({ type: "joined", pid: me.id, token: newToken || token, code: this.st.code }));
+      advanceIfReady(this.st, now, this.connectedIds());
+      await this.save();
+      this.broadcast();
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response("not found", { status: 404 });
+  }
+
+  async webSocketMessage(ws, raw) {
+    if (!this.st) return;
+    if (typeof raw !== "string" || raw.length > MAX_MSG_BYTES) return;
+    let msg;
+    try { msg = JSON.parse(raw); } catch (e) { return; }
+    const a = ws.deserializeAttachment();
+    if (!a || !a.pid) return;
+    const pid = a.pid;
+    const me = this.st.players.find(p => p.id === pid);
+    if (!me) { try { ws.close(4002, "removed"); } catch (e) { /* noop */ } return; }
+    const now = Date.now();
+    const isHost = this.st.hostId === pid;
+    const st = this.st;
+    let err = null;
+
+    switch (msg.type) {
+      case "rename":
+        if (st.status === "lobby") me.name = cleanText(msg.name, NAME_MAX_LEN) || me.name;
+        break;
+      case "settings":
+        if (!isHost || st.status !== "lobby") { err = "設定を変えられるのはホストだけです"; break; }
+        if (msg.rule === "normal" || msg.rule === "blackjack") st.settings.rule = msg.rule;
+        if (typeof msg.joker === "boolean") st.settings.joker = msg.joker;
+        if ([60, 90, 120].includes(msg.selectSec)) st.settings.selectSec = msg.selectSec;
+        break;
+      case "deck": {
+        if (!isHost || st.status !== "lobby") { err = "デッキを変えられるのはホストだけです"; break; }
+        if (msg.code === null || msg.code === "") { st.deck = null; break; }
+        if (typeof msg.code !== "string") { err = "デッキのコードが読めません"; break; }
+        const deck = await decodeDeck(msg.code);
+        if (!deck) { err = "デッキの URL かコードが読めません（コピーし直してください）"; break; }
+        st.deck = deck;
+        break;
+      }
+      case "addCpu":
+        if (!isHost || st.status !== "lobby") { err = "CPU を足せるのはホストだけです"; break; }
+        if (st.players.length >= MAX_PLAYERS) { err = "4人までです"; break; }
+        addPlayer(st, { isAI: true });
+        break;
+      case "kick": {
+        if (!isHost || st.status !== "lobby") { err = "外せるのはホストだけです"; break; }
+        const target = st.players.find(p => p.id === msg.pid);
+        if (!target || target.id === pid) break;
+        removePlayer(st, target.id);
+        for (const w of this.ctx.getWebSockets()) {
+          const b = w.deserializeAttachment();
+          if (b && b.pid === target.id) {
+            try { w.send(JSON.stringify({ type: "error", fatal: true, message: "ホストが部屋から外しました" })); w.close(4003, "kicked"); } catch (e) { /* noop */ }
+          }
+        }
+        break;
+      }
+      case "start":
+        if (!isHost || (st.status !== "lobby" && st.status !== "final")) { err = "開始できるのはホストだけです"; break; }
+        if (st.status === "final") {
+          // もう一度：つながっていない人は外してロビーへ戻す
+          const connected = this.connectedIds();
+          st.players.filter(p => !p.isAI && !connected.has(p.id)).forEach(p => removePlayer(st, p.id));
+          st.status = "lobby";
+          st.deadline = 0;
+          break;
+        }
+        if (st.players.length < 2) { err = "2人以上で始められます（CPU を足せます）"; break; }
+        if (deckShortage(st)) { err = deckShortage(st); break; }
+        startCustom(st, now);
+        break;
+      case "custom":
+        if (!submitCustom(st, pid, msg.cards)) err = "いまは自作カードを出せません";
+        break;
+      case "select":
+        err = submitSelection(st, pid, msg.indices, msg.jokerText);
+        break;
+      case "vote":
+        err = castVote(st, pid, msg.target);
+        break;
+      case "ready":
+        if (st.status === "tally") me.ready = true;
+        break;
+      case "leave":
+        if (st.status === "lobby") {
+          removePlayer(st, pid);
+          try { ws.close(1000, "left"); } catch (e) { /* noop */ }
+        }
+        break;
+      default:
+        return;
+    }
+
+    if (err) { ws.send(JSON.stringify({ type: "error", message: err })); return; }
+    st.lastActive = now;
+    advanceIfReady(st, now, this.connectedIds(msg.type === "leave" ? ws : undefined));
+    await this.save();
+    this.broadcast(msg.type === "leave" ? ws : undefined);
+  }
+
+  async webSocketClose(ws) {
+    if (!this.st) return;
+    try { ws.close(1000, "bye"); } catch (e) { /* noop */ }
+    const now = Date.now();
+    const connected = this.connectedIds(ws);
+    const a = ws.deserializeAttachment();
+    // ロビーで抜けたホストは、つながっている人へ引き継ぐ
+    if (a && this.st.status === "lobby" && this.st.hostId === a.pid && !connected.has(a.pid)) {
+      const next = this.st.players.find(p => !p.isAI && connected.has(p.id));
+      if (next) this.st.hostId = next.id;
+    }
+    advanceIfReady(this.st, now, connected);
+    await this.save();
+    this.broadcast(ws);
+  }
+
+  async webSocketError(ws) { await this.webSocketClose(ws); }
+
+  async alarm() {
+    if (!this.st) return;
+    const now = Date.now();
+    const connected = this.connectedIds();
+    if (connected.size === 0 && now >= this.st.lastActive + IDLE_CLOSE_MS) {
+      await this.ctx.storage.deleteAll();
+      this.st = null;
+      return;
+    }
+    if (connected.size > 0) this.st.lastActive = Math.max(this.st.lastActive, now - 1000);
+    if (onDeadline(this.st, now)) advanceIfReady(this.st, now, connected);
+    await this.save();
+    this.broadcast();
+  }
+}
