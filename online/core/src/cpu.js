@@ -1,7 +1,7 @@
 // CPU の考え方（元の1台版の CPU をそのまま移したもの）。時間切れの人の代わりに出すときにも使う。
 // 名前・出すカード・JOKER の文・投票先を決めるだけで、状態は変えない。
 import { JOKER_IDEAS, HEAVY_FLAWS, STRONG_KEYWORDS } from "./data.js";
-import { isContradicting, activeFlaws } from "./rules.js";
+import { isContradicting, activeFlaws, maxPick, candidates } from "./rules.js";
 
 // 使われていない "CPU A"〜"CPU D"（人は CPU の名前を名乗れない：phases.js の isReservedName()）
 export function cpuName(st) {
@@ -42,7 +42,7 @@ export function cpuMove(st, p) {
   if (remRounds === 1) count = Math.min(cands.length, Math.max(2, Math.min(4, p.hand.length)));
   else if (isHeavy && Math.random() < 0.35) count = 3;
   else if (!isHeavy && Math.random() < 0.45) count = 2;
-  count = Math.max(1, Math.min(count, cands.length));
+  count = Math.max(1, Math.min(count, cands.length, maxPick(st, p)));   // 残りの回戦の分は残す（rules.js の maxPick()）
   const chosen = cands.slice(0, count);
   return { indices: chosen.map(c => c.index), jokerText: chosen.some(c => c.c.j) ? cpuJokerText(st) : "" };
 }
@@ -51,7 +51,8 @@ export function cpuMove(st, p) {
 export function cpuVote(st) {
   const flaws = activeFlaws(st);
   let best = null, bestScore = -999;
-  st.players.forEach(p => {
+  // パスした人（出せるカードなし）は候補にしない。候補がいなければ投票しない（null）
+  candidates(st).forEach(p => {
     let score = 45;
     const n = p.selected.length;
     if (n === 0) score -= 50;

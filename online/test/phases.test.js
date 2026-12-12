@@ -7,7 +7,8 @@ import {
   submitSelection, castVote, advanceIfReady, onDeadline, waitingFor, nobodyCame, hostAwaySince, hostTransferDue,
   pickHost, resetToLobby, banToken, isBanned, finishCustom
 } from "../core/src/phases.js";
-import { contradictionsOf, isContradicting, customFlawLimit, customFlawsLeft, flawsNeeded } from "../core/src/rules.js";
+import { contradictionsOf, isContradicting, customFlawLimit, customFlawsLeft, flawsNeeded, maxPick, restRounds, candidates } from "../core/src/rules.js";
+import { cpuMove, cpuVote } from "../core/src/cpu.js";
 import { viewFor } from "../core/src/view.js";
 import { NAME_MAX_LEN, TIMING, KICK_BAN_MAX, CUSTOM_SEC } from "../core/src/limits.js";
 import { STRENGTHS, CONTRADICTIONS } from "../core/src/data.js";
@@ -418,4 +419,125 @@ test("見えない文字：「ホスト」とソフトハイフン付きの「�
   assert.equal(a.name, "ホスト");
   assert.equal(b.name, "ホスト2", "見えない文字を消してから重なりを判定する");
   assert.equal(renamePlayer(st, b.id, "ㅤホスト\u{e0041}", T0), "同じ名前の人がいます");
+});
+
+// --- 残りの回戦の分を残させる上限・出せるカードが無い回のパス -------------------------------
+// 選ぶ段階まで進めた部屋（自作カードなし）
+function toSelect(h = 2, c = 0) {
+  const r = room(h, c);
+  startCustom(r.st, T0);
+  for (const p of r.ps) submitCustom(r.st, p.id, []);
+  advanceIfReady(r.st, T0, humans(r.st));
+  assert.equal(r.st.status, "select");
+  return r;
+}
+// 矛盾しない長所だけの手札にする（n 枚）
+const plainHand = n => Array.from({ length: n }, (_, i) => ({ t: "試験の長所" + i, by: null, j: false }));
+
+test("上限：1回に出せるのは「手札 −（残りの回戦 − 1）」枚まで。第1回戦・手札10枚で8枚、最終回戦は手札すべて、最低1枚", () => {
+  const { st } = toSelect();
+  const p = st.players[0];
+  p.hand = plainHand(10);
+  assert.equal(st.round, 1);
+  assert.equal(restRounds(st), 2);
+  assert.equal(maxPick(st, p), 8);
+  st.round = 2; assert.equal(maxPick(st, p), 9);
+  st.round = 3; assert.equal(maxPick(st, p), 10, "最終回戦は手札すべて");
+  st.round = 1; p.hand = plainHand(2); assert.equal(maxPick(st, p), 1, "0以下にはならず、最低1枚");
+});
+
+test("上限：超える提出は「今回は○枚まで（あと○回戦あるため）」で拒否し、上限ちょうどは受け付ける", () => {
+  const { st } = toSelect();
+  const p = st.players[0];
+  p.hand = plainHand(10);
+  assert.equal(submitSelection(st, p.id, [0, 1, 2, 3, 4, 5, 6, 7, 8], ""), "今回は8枚まで（あと2回戦あるため）");
+  assert.equal(p.submitted, false);
+  assert.equal(submitSelection(st, p.id, [0, 1, 2, 3, 4, 5, 6, 7], ""), null);
+  assert.equal(p.selected.length, 8);
+  assert.equal(p.hand.length, 2);
+});
+
+test("上限：時間切れの下書きは上限まで切り詰め、CPU の考え（代わりの提出・CPU の参加者）も上限を守る", () => {
+  const { st } = toSelect(2, 1);
+  const a = st.players[0], b = st.players[1], cpu = st.players[2];
+  a.hand = plainHand(10);
+  setDraft(st, a.id, { type: "draft", indices: [9, 8, 7, 6, 5, 4, 3, 2, 1, 0], jokerText: "" });
+  // CPU の考え：最終回戦で手札3枚・上限まで出させても、手札より多くはならない。第1回戦・手札3枚なら1枚まで
+  b.hand = plainHand(3);
+  for (let i = 0; i < 30; i++) assert.ok(cpuMove(st, b).indices.length <= maxPick(st, b));
+  assert.equal(maxPick(st, b), 1);
+  onDeadline(st, st.deadline, TIMING);
+  assert.equal(a.selected.length, 8, "下書きは選んだ順に8枚まで");
+  assert.deepEqual(a.selected.map(c => c.t), [9, 8, 7, 6, 5, 4, 3, 2].map(i => "試験の長所" + i));
+  assert.equal(a.usedDraft, true);
+  assert.equal(b.selected.length, 1, "CPU が代わりに出すときも上限まで");
+  assert.ok(cpu.selected.length >= 1 && cpu.selected.length <= 8);
+});
+
+test("パス：出せるカードが無い人は0枚で提出でき（パス）、投票の候補から外れる。パスした人も投票はできる", () => {
+  const { st } = toSelect(3, 0);
+  const [a, b, c] = st.players;
+  const flaw = Object.keys(CONTRADICTIONS)[0];
+  st.flaws.visible = flaw;
+  a.hand = CONTRADICTIONS[flaw].slice(0, 1).map(t => ({ t, by: null, j: false }));   // 全部矛盾
+  assert.equal(submitSelection(st, a.id, [], ""), null, "出せるカードが無いので0枚で出せる");
+  assert.equal(submitSelection(st, b.id, [firstOk(st, b)], ""), null);
+  assert.equal(submitSelection(st, c.id, [firstOk(st, c), firstOk(st, c) + 1].filter(i => !isContradicting(c.hand[i].t, [flaw])), ""), null);
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.status, "vote");
+  assert.deepEqual(candidates(st).map(p => p.id), [b.id, c.id]);
+  const v = viewFor(st, b.id, humans(st), T0);
+  assert.equal(v.players.find(p => p.id === a.id).passed, true);
+  assert.equal(v.players.find(p => p.id === b.id).passed, false);
+  assert.equal(castVote(st, b.id, a.id), "パスした人（出せるカードなし）には投票できません");
+  assert.equal(castVote(st, a.id, b.id), null, "パスした人も投票できる");
+  assert.equal(castVote(st, b.id, c.id), null);
+  assert.equal(castVote(st, c.id, b.id), null);
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.status, "tally");
+  assert.equal(st.voting.winnerId, b.id, "2票の b の勝ち");
+});
+
+test("パス：同票の「少ない枚数」の決まりにパス（0枚）は絡まない", () => {
+  const { st } = toSelect(3, 0);
+  const [a, b, c] = st.players;
+  b.hand = plainHand(10); c.hand = plainHand(10);
+  a.hand = [];   // 手札が無い＝出せるカードなし
+  assert.equal(submitSelection(st, a.id, [], ""), null);
+  assert.equal(submitSelection(st, b.id, [0], ""), null);
+  assert.equal(submitSelection(st, c.id, [0, 1], ""), null);
+  advanceIfReady(st, T0, humans(st));
+  castVote(st, a.id, b.id); castVote(st, b.id, c.id); castVote(st, c.id, b.id);
+  // a に入った票は無い。b 2票・c 1票。さらに a へ票を入れようとしても数えない（拒否される）
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.voting.winnerId, b.id);
+  assert.equal(st.voting.counts[a.id], 0);
+});
+
+test("パス：候補が0人（全員パス）なら投票を飛ばしてその回は引き分け", () => {
+  const { st } = toSelect(2, 0);
+  for (const p of st.players) { p.hand = []; assert.equal(submitSelection(st, p.id, [], ""), null); }
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.status, "tally", "投票は飛ばす");
+  assert.equal(st.voting.winnerId, null);
+  assert.match(st.voting.summary, /全員がパス/);
+  assert.ok(st.players.every(p => p.score === 0));
+});
+
+test("パス：候補が1人ならその人の勝ち（投票はできるが、結果はその人）。CPU はパスした人に投票しない", () => {
+  const { st } = toSelect(2, 1);
+  const [a, b, cpu] = st.players;
+  a.hand = plainHand(10); b.hand = [];
+  // CPU は選ぶ段階の始めにもう出しているので、パスにさせる
+  cpu.selected = []; cpu.hand = [];
+  assert.equal(submitSelection(st, a.id, [0], ""), null);
+  assert.equal(submitSelection(st, b.id, [], ""), null);
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.status, "vote");
+  assert.equal(cpu.vote, a.id, "CPU の票は候補（a）へ");
+  for (let i = 0; i < 20; i++) assert.equal(cpuVote(st), a.id);
+  castVote(st, a.id, a.id); castVote(st, b.id, a.id);
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.voting.winnerId, a.id);
+  assert.equal(a.score, 1);
 });

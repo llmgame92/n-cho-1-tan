@@ -27,6 +27,24 @@ export function activeFlaws(st) {
   return [st.flaws.visible, st.flaws.revealed ? st.flaws.hidden : null].filter(Boolean);
 }
 
+// 残りの回戦の分を残させる上限（対戦版の決まり。1台版も同じ式）
+// 今の回を含めた残りの回戦の数を R とすると、1回に出せるのは「手札の枚数 −（R − 1）」枚まで。最低でも1枚。
+// 例：第1回戦（全3回戦）・手札10枚なら8枚まで。最終回戦は手札すべて
+export function restRounds(st) {
+  return Math.max(0, (Number(st.settings.rounds) || 0) - (Number(st.round) || 0));   // 今の回のあとに残る回戦の数（R − 1）
+}
+export function maxPick(st, p) {
+  return Math.max(1, p.hand.length - restRounds(st));
+}
+export function maxPickError(st, p) {
+  return "今回は" + maxPick(st, p) + "枚まで（あと" + restRounds(st) + "回戦あるため）";
+}
+
+// 投票の候補（その回に長所を1枚以上出した人）。出せるカードが無くてパスした人（selected が空）は外す
+export function candidates(st) {
+  return st.players.filter(p => p.selected.length > 0);
+}
+
 export function handSize(settings) {
   return settings.joker ? HAND_SIZE_JOKER : HAND_SIZE;
 }

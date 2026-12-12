@@ -104,8 +104,8 @@ v1（最初に公開していた版。文書はありません）からの主な
 | `start` | `{}` | ホストだけ・ロビーか最終結果 | ロビー：2人以上・デッキが足りていれば対戦を始める。最終結果：「もう一度」（いまつながっている人・猶予中の人と CPU を残してロビーへ） |
 | `custom` | `{cards:[{kind:"strength"\|"flaw", text}]}` | 自作カードの段階 | 3枚まで・1枚30文字まで。`flaw` 以外は長所。掃除して空になったものは捨てる。自作の短所は全員で `customFlawLimit` 枚まで（超えたら `error`）。出し直しできる。締め切りは段階の始まりから **60秒**（`limits.js` の `CUSTOM_SEC`）で、つながっている人間が全員出し終えたら待たずに次へ進む |
 | `draft` | 自作カードの段階は `{cards}`、選ぶ段階は `{indices, jokerText}` | 本人 | 書きかけの下書き。配信せず、保存は2秒ごとにまとめる。段階が違う・もう出した人の下書きは黙って無視。締め切りまでに出さなかった人は、CPU より先に下書きで出す |
-| `select` | `{indices:[手札の番号], jokerText}` | 長所を選ぶ段階・1回だけ | 番号は整数で手札の範囲内（重複は除く）。出せるカードがあれば1枚以上。表の短所と矛盾するカードは不可。JOKER を出すなら `jokerText`（30文字まで）が要る |
-| `vote` | `{target:"<参加者 ID>"}` | 投票の段階・1回だけ | 部屋にいる参加者（自分も可） |
+| `select` | `{indices:[手札の番号], jokerText}` | 長所を選ぶ段階・1回だけ | 番号は整数で手札の範囲内（重複は除く）。出せるカードがあれば1枚以上。**枚数は「手札の枚数 −（残りの回戦の数 − 1）」まで**（残りの回戦の数は今の回を含む。最低1枚。第1回戦・手札10枚なら8枚、最終回戦は手札すべて。`rules.js` の `maxPick()`）。超えると「今回は○枚まで（あと○回戦あるため）」。表の短所と矛盾するカードは不可。JOKER を出すなら `jokerText`（30文字まで）が要る。出せるカードが1枚も無い人は空の `indices` で**パス（出せるカードなし）**になる |
+| `vote` | `{target:"<参加者 ID>"}` | 投票の段階・1回だけ | 部屋にいる参加者（自分も可）。パスした人（`players[].passed`）は候補から外れるので選べない（パスした人も投票はできる） |
 | `ready` | `{}` | 開票の段階 | 次の回へ進む準備ができた |
 | `leave` | `{}` | 本人・ロビーだけ | 部屋から抜ける。4002 で閉じる（対戦中は送らない。対戦中に抜けるときは接続を閉じるだけ） |
 
@@ -134,9 +134,9 @@ v1（最初に公開していた版。文書はありません）からの主な
 | `position` | お題のポジション |
 | `flaws` | `{visible, visibleBy, hasHidden, hidden, hiddenBy}`。伏せた2枚目（N長2短）の `hidden`・`hiddenBy` は、めくられる（投票の段階になる）までは `null`。`…By` は自作の短所を作った人の名前（標準のカードなら `null`） |
 | `customFlawLimit` | 自作の短所を全員で入れられる枚数 = 回数（N長2短でも倍にしない。伏せる2枚目には自作の短所を使わないので、自作の短所は必ずどこかの回の表に出る。伏せた方が誰の短所か、作った本人に分からないように） |
-| `players[]` | `{id, name, isAI, connected, score, customDone, submitted, timedOut, usedDraft, voted, ready, selected, leftover}`。`selected`（出したカード）は本人の分はいつでも、他人の分は投票の段階から（それまでは `null`。出したかどうかは `submitted`）。`leftover`（余った手札）は最終結果のときだけ。**手札の枚数（v1 の `handCount`）は送らない**（投票の前に出した枚数が分かってしまうため） |
-| `you` | 受け取る人だけの欄：`{hand, custom, customFlawsLeft, draft, vote}`。`hand` の各カードは `{t, by, j, contra}`（`by` は自作の長所を作った人の名前、`j` は JOKER、`contra` は表の短所と矛盾するか） |
-| `voting` | 開票と最終結果のときだけ：`{counts, votes:[{from, to}], winnerId, summary}`。投票中は `null`（投票したかどうかは `players[].voted`） |
+| `players[]` | `{id, name, isAI, connected, score, customDone, submitted, timedOut, usedDraft, voted, ready, selected, passed, leftover}`。`passed` は投票の段階から、出せるカードが無くてパスした人なら `true`（投票の候補から外す）。`selected`（出したカード）は本人の分はいつでも、他人の分は投票の段階から（それまでは `null`。出したかどうかは `submitted`）。`leftover`（余った手札）は最終結果のときだけ。**手札の枚数（v1 の `handCount`）は送らない**（投票の前に出した枚数が分かってしまうため） |
+| `you` | 受け取る人だけの欄：`{hand, custom, customFlawsLeft, draft, maxPick, restRounds, vote}`。`maxPick` は長所を選ぶ段階で今回出せる枚数の上限（ほかの段階は `null`）、`restRounds` は今の回のあとに残る回戦の数。`hand` の各カードは `{t, by, j, contra}`（`by` は自作の長所を作った人の名前、`j` は JOKER、`contra` は表の短所と矛盾するか） |
+| `voting` | 開票と最終結果のときだけ：`{counts, votes:[{from, to}], winnerId, summary}`。投票中は `null`（投票したかどうかは `players[].voted`）。票を数えるのは候補（1枚以上出した人）だけで、同票の「少ない枚数」の決まりにもパスは入らない。候補が0人（全員パス）なら投票を飛ばしてその回は引き分け、候補が1人ならその人の勝ち |
 | `history` | `[{round, flaw, hidden, winner}]`（これまでの回の短所と勝った人の名前） |
 | `deck` | `{shared, flaws, strengths, shortage}`（共有デッキか・枚数・足りないときの文。カードの中身は送らない） |
 | `ranking` | 最終結果のときだけ `[{id, name, score}]` |

@@ -16,7 +16,7 @@ import {
 } from "./limits.js";
 import { cleanText } from "./text.js";
 import { randomId } from "./codes.js";
-import { isContradicting, deal, flawsPerRound, customFlawLimit, customFlawsLeft } from "./rules.js";
+import { isContradicting, deal, flawsPerRound, customFlawLimit, customFlawsLeft, maxPick, maxPickError, candidates } from "./rules.js";
 import { cpuName, cpuMove, cpuVote } from "./cpu.js";
 
 const IN_GAME = ["custom", "select", "vote", "tally"];
@@ -332,11 +332,12 @@ function setupRound(st, now, timing) {
   st.voting = null;
   st.status = "select";
   st.deadline = now + selectMs(st, timing);
-  st.players.filter(p => p.isAI).forEach(p => applyMove(p, cpuMove(st, p)));
+  st.players.filter(p => p.isAI).forEach(p => applyMove(st, p, cpuMove(st, p)));
 }
 
-function applyMove(p, move) {
-  const idx = cleanIndices(move.indices, p.hand.length);
+// 出すカードを手札から移す。上限（rules.js の maxPick()）を超える分は、念のためここでも切り詰める
+function applyMove(st, p, move) {
+  const idx = cleanIndices(move.indices, p.hand.length).slice(0, maxPick(st, p));
   p.selected = idx.map(i => {
     const c = p.hand[i];
     return { t: c.j ? (move.jokerText || "") : c.t, by: c.by, j: c.j };
@@ -354,10 +355,11 @@ export function submitSelection(st, pid, indices, jokerText) {
   const visible = [st.flaws.visible];
   const usable = p.hand.filter(c => c.j || !isContradicting(c.t, visible)).length;
   if (usable > 0 && idx.length === 0) return "長所カードを1枚以上選んでください";
+  if (idx.length > maxPick(st, p)) return maxPickError(st, p);   // 残りの回戦の分を残させる上限（rules.js）
   if (idx.some(i => !p.hand[i].j && isContradicting(p.hand[i].t, visible))) return "短所と矛盾するカードは選べません";
   const jt = cleanText(jokerText, CARD_MAX_LEN);
   if (idx.some(i => p.hand[i].j) && !jt.replace(/＊/g, "")) return "JOKER の長所を入力してください";
-  applyMove(p, { indices: idx, jokerText: jt });
+  applyMove(st, p, { indices: idx, jokerText: jt });
   return null;
 }
 
@@ -369,14 +371,16 @@ function moveFromDraft(st, p) {
   const hasText = !!jt.replace(/＊/g, "");
   const idx = cleanIndices(d.indices, p.hand.length)
     .filter(i => (p.hand[i].j ? hasText : !isContradicting(p.hand[i].t, [st.flaws.visible])));
-  return idx.length ? { indices: idx, jokerText: hasText ? jt : "" } : null;
+  // 残りの回戦の分を残させる上限まで切り詰める（選んだ順に残す）
+  const kept = idx.slice(0, maxPick(st, p));
+  return kept.length ? { indices: kept, jokerText: hasText && kept.some(i => p.hand[i].j) ? jt : "" } : null;
 }
 
 // 出していない人の分を出す：下書きがあれば下書き、無ければ CPU の考え
 function autoSubmitRest(st) {
   st.players.filter(p => !p.submitted).forEach(p => {
     const fromDraft = p.isAI ? null : moveFromDraft(st, p);
-    applyMove(p, fromDraft || cpuMove(st, p));
+    applyMove(st, p, fromDraft || cpuMove(st, p));
     p.timedOut = true;
     p.usedDraft = !!fromDraft;
   });
@@ -388,24 +392,34 @@ export function startVote(st, now, timing = TIMING) {
   st.deadline = now + voteMs(st, timing);
   st.players.forEach(p => { p.vote = null; });
   st.players.filter(p => p.isAI).forEach(p => { p.vote = cpuVote(st, p); });
+  // 全員がパス（出せるカードなし）なら、投票は飛ばしてその回は引き分け
+  if (candidates(st).length === 0) tally(st, now, timing);
 }
 
 export function castVote(st, pid, targetId) {
   const p = st.players.find(q => q.id === pid);
   if (!p || st.status !== "vote" || p.vote) return "いまは投票できません";
   if (typeof targetId !== "string" || !st.players.some(q => q.id === targetId)) return "投票先が見つかりません";
+  if (!candidates(st).some(q => q.id === targetId)) return "パスした人（出せるカードなし）には投票できません";
   p.vote = targetId;
   return null;
 }
 
 export function tally(st, now, timing = TIMING) {
+  // 票を数えるのは候補（長所を1枚以上出した人）だけ。パスした人は候補から外すので、同票の「少ない枚数」の決まりにも入らない
+  const cands = candidates(st);
   const counts = Object.fromEntries(st.players.map(p => [p.id, 0]));
-  st.players.forEach(p => { if (p.vote && Object.hasOwn(counts, p.vote)) counts[p.vote] += 1; });
-  const max = Math.max(...Object.values(counts));
-  const tops = st.players.filter(p => counts[p.id] === max).map(p => p.id);
+  st.players.forEach(p => { if (p.vote && Object.hasOwn(counts, p.vote) && cands.includes(st.players.find(q => q.id === p.vote))) counts[p.vote] += 1; });
+  const max = cands.length ? Math.max(...cands.map(p => counts[p.id])) : 0;
+  const tops = cands.filter(p => counts[p.id] === max).map(p => p.id);
   let winnerId = null, summary = "";
   const byId = id => st.players.find(p => p.id === id);
-  if (max === 0) {
+  if (cands.length === 0) {
+    summary = "全員がパス（出せるカードなし）のため引き分け（0pt）";
+  } else if (cands.length === 1) {
+    winnerId = cands[0].id;
+    summary = "👑 " + cands[0].name + " の勝利！（長所を出せたのは1人だけ・+1pt）";
+  } else if (max === 0) {
     summary = "誰も投票しなかったため引き分け（0pt）";
   } else if (tops.length === 1) {
     winnerId = tops[0];

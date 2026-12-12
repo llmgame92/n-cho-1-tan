@@ -420,6 +420,30 @@ test("下書き：締め切りまでに出さなかった人は、下書きの�
   closeAll([a, b]);
 });
 
+test("上限：残りの回戦の分を残させる上限を超える提出はエラー。締め切りの下書きは上限まで切り詰めて出る", async () => {
+  const { cs: [a, b] } = await lobby();
+  a.send({ type: "start" });
+  await a.waitFor(s => s.status === "custom");
+  a.send({ type: "custom", cards: [] });
+  b.send({ type: "custom", cards: [] });
+  const s = await a.waitFor(x => x.status === "select");
+  assert.equal(s.you.maxPick, s.you.hand.length - 2, "第1回戦（全3回戦）は手札 − 2 枚まで");
+  assert.equal(s.you.restRounds, 2);
+  const all = s.you.hand.map((_, i) => i);
+  a.send({ type: "select", indices: all, jokerText: "" });
+  const e = await a.waitMsg(m => m.type === "error");
+  assert.equal(e.message, "今回は" + s.you.maxPick + "枚まで（あと2回戦あるため）");
+  assert.equal(a.last().players.find(p => p.id === a.pid).submitted, false);
+  // b は全部を下書きにしたまま締め切り → 上限までに切り詰めて出る
+  b.send({ type: "draft", indices: all, jokerText: "" });
+  a.send({ type: "select", indices: [okIndex(a.last())], jokerText: "" });
+  const v = await b.waitFor(x => x.status === "vote", TIMING.selectMs + 5000);
+  const me = v.players.find(p => p.id === b.pid);
+  assert.equal(me.usedDraft, true);
+  assert.ok(me.selected.length >= 1 && me.selected.length <= s.you.maxPick, String(me.selected.length));
+  closeAll([a, b]);
+});
+
 test("L7・L5：決めたメソッド以外は 405、ほかの場所からの要求は 403（手元の設定では localhost は通す）", async () => {
   const r1 = await api("/api/rooms", { method: "GET" });
   assert.equal(r1.status, 405);

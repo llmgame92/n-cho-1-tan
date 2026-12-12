@@ -9,7 +9,7 @@
 //   ・誰が誰に投票したか：開票（tally）の段階から。投票中は「投票したか」（voted）だけ
 // 余り手札（leftover）は最後（final）だけ全員に見せる。
 import { VERSION } from "./appid.js";
-import { activeFlaws, isContradicting, deckCards, deckShortage, customFlawLimit, customFlawsLeft } from "./rules.js";
+import { activeFlaws, isContradicting, deckCards, deckShortage, customFlawLimit, customFlawsLeft, maxPick, restRounds } from "./rules.js";
 
 const card = (c, flaws) => ({ t: c.t, by: c.by, j: c.j, contra: !c.j && isContradicting(c.t, flaws) });
 
@@ -68,6 +68,7 @@ export function viewFor(st, pid, connected, now) {
       voted: !!p.vote,
       ready: p.ready,
       selected: (showSelections || p.id === pid) ? p.selected.map(c => card(c, flaws)) : null,
+      passed: showSelections && p.submitted && p.selected.length === 0, // 出せるカードが無くてパスした（投票の候補から外す）
       leftover: st.status === "final" ? p.hand.map(c => ({ t: c.j ? "" : c.t, by: c.by, j: c.j })) : null
     })),
     you: me ? {
@@ -75,6 +76,8 @@ export function viewFor(st, pid, connected, now) {
       custom: me.custom.map(c => ({ kind: c.kind, t: c.t })),
       customFlawsLeft: customFlawsLeft(st, me.id), // 自分があと何枚、自作の短所を入れられるか
       draft: draftView(me.draft),
+      maxPick: st.status === "select" ? maxPick(st, me) : null, // 今回出せる枚数の上限（残りの回戦の分は残す）
+      restRounds: restRounds(st),                                // 今の回のあとに残る回戦の数
       vote: me.vote
     } : null,
     voting: showVotes && st.voting ? {
