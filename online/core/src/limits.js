@@ -6,7 +6,9 @@ export const MAX_PLAYERS = 4;                    // 1部屋の人数（CPU を�
 export const NAME_MAX_LEN = 12;                  // 名前の文字数
 export const CARD_MAX_LEN = 30;                  // 自作カード・JOKER の文の文字数
 export const CUSTOM_MAX = 3;                     // 1人が入れられる自作カードの枚数
-export const MAX_MSG_CHARS = 20000;              // WebSocket で受け取る1通の長さ（文字数）。超えたものは読まずに捨てる
+export const MAX_MSG_CHARS = 20000;              // WebSocket で受け取る1通の長さ（文字数）。超えたら 4009 で閉じる
+export const HELLO_TIMEOUT_MS = 10 * 1000;       // つないでからこの時間内に hello が来なければ 4408 で閉じる（docs/PROTOCOL.md）
+export const MSG_PER_SEC = 10;                   // 1つの接続から1秒に受け付けるメッセージの数。超えたら 4008 で閉じる
 export const IDLE_CLOSE_MS = 20 * 60 * 1000;     // 誰もつながっていない部屋は、最後の操作からこの時間で保存ごと消す
 
 // --- 共有デッキのコード（deckcode.js） ---

@@ -1,23 +1,25 @@
 // 1部屋 = 1 Durable Object（GameRoom）。WebSocket はハイバネーションで受け、状態は毎回保存する。
 // 保存するのは部屋の状態 1件（キー "st"）だけ。誰もつながらないまま IDLE_CLOSE_MS たつと alarm() で消す。
-// 受け取るメッセージ：rename / settings / deck / addCpu / kick / start / custom / select / vote / ready / leave（それ以外は無視）。
-//   ・長さが MAX_MSG_CHARS を超えるもの・JSON でないもの・つながりに紐づく参加者がいないものは読まない
+// つないだら最初に hello（合言葉と名前）を受け取る。URL には何も載せない（docs/PROTOCOL.md）。
+// 受け取るメッセージ：hello / rename / settings / deck / addCpu / kick / start / custom / select / vote / ready / leave（それ以外は無視）。
+//   ・長さが MAX_MSG_CHARS を超えるものは 4009 で閉じる。JSON でないもの・オブジェクトでないものは読まない
+//   ・hello の前のメッセージは無視し、HELLO_TIMEOUT_MS 以内に hello が来なければ 4408 で閉じる
+//   ・1秒に MSG_PER_SEC 通を超えて送ってきた接続は 4008 で閉じる
 //   ・ホストだけの操作（settings / deck / addCpu / kick / start）は hostId で確かめる
 //   ・値の範囲（ルール名・秒数・カード番号・投票先など）は、ここと game.js で決まった値だけを受け付ける
-// 1人ずつの回数制限は無い（WebSocket は Origin を index.js で確かめたあとにだけつながる）。
 import { DurableObject } from "cloudflare:workers";
 import {
   createRoom, addPlayer, removePlayer, startCustom, submitCustom, submitSelection, castVote,
   advanceIfReady, onDeadline, viewFor, cleanText, deckShortage
 } from "./game.js";
-import { MAX_PLAYERS, NAME_MAX_LEN } from "./limits.js";
+import { MAX_PLAYERS, NAME_MAX_LEN, IDLE_CLOSE_MS, MAX_MSG_CHARS, HELLO_TIMEOUT_MS, MSG_PER_SEC } from "./limits.js";
 import { decodeDeck } from "./deckcode.js";
-import { IDLE_CLOSE_MS, MAX_MSG_CHARS } from "./limits.js";
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.st = null;
+    this.rate = new WeakMap(); // 接続 → { at: 数え始めた時刻, n: 通数 }（メモリだけ）
     // ping は Durable Object を起こさずに返す（費用がかからない）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
     ctx.blockConcurrencyWhile(async () => { this.st = (await ctx.storage.get("st")) || null; });
@@ -73,49 +75,81 @@ export class GameRoom extends DurableObject {
 
     if (url.pathname === "/ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("websocket only", { status: 426 });
+      if (!this.st) return Response.json({ error: "not found" }, { status: 404 });
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
-      const fail = (msg) => {
-        this.ctx.acceptWebSocket(server);
-        server.send(JSON.stringify({ type: "error", fatal: true, message: msg }));
-        server.close(4000, "rejected");
-        return new Response(null, { status: 101, webSocket: client });
-      };
-      if (!this.st) return fail("部屋が見つかりません（コードを確かめてください）");
-      const token = url.searchParams.get("token") || "";
-      let me = token ? this.st.players.find(p => p.token === token) : null;
-      let newToken = null;
-      if (!me) {
-        if (this.st.mode !== "room" || this.st.status !== "lobby") return fail("この部屋はすでに対戦中です");
-        if (this.st.players.length >= MAX_PLAYERS) return fail("この部屋は満員です（4人まで）");
-        me = addPlayer(this.st, { name: cleanText(url.searchParams.get("name"), NAME_MAX_LEN), isAI: false });
-        newToken = me.token;
-      }
-      // 同じ人の古い接続は閉じる（タブを2つ開いた場合など）
-      for (const ws of this.ctx.getWebSockets()) {
-        const a = ws.deserializeAttachment();
-        if (a && a.pid === me.id) { try { ws.close(4001, "replaced"); } catch (e) { /* noop */ } }
-      }
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ pid: me.id });
-      this.st.lastActive = now;
-      server.send(JSON.stringify({ type: "joined", pid: me.id, token: newToken || token, code: this.st.code }));
-      advanceIfReady(this.st, now, this.connectedIds());
-      await this.save();
-      this.broadcast();
+      server.serializeAttachment({ at: now }); // pid はまだ無い（hello を待つ）
+      this.armHelloTimeout(server);
       return new Response(null, { status: 101, webSocket: client });
     }
 
     return new Response("not found", { status: 404 });
   }
 
+  // hello が来ないまま HELLO_TIMEOUT_MS たった接続を 4408 で閉じる。
+  // タイマーが残っている間は Durable Object がハイバネーションしないので、ここで確実に閉じられる。
+  armHelloTimeout(ws) {
+    setTimeout(() => {
+      const a = ws.deserializeAttachment();
+      if (a && !a.pid) { try { ws.close(4408, "hello timeout"); } catch (e) { /* noop */ } }
+    }, HELLO_TIMEOUT_MS);
+  }
+
+  // 1秒あたりの通数を数える。超えたら 4008 で閉じて true を返す。
+  tooFast(ws) {
+    const now = Date.now();
+    let r = this.rate.get(ws);
+    if (!r || now - r.at >= 1000) { r = { at: now, n: 0 }; this.rate.set(ws, r); }
+    r.n += 1;
+    if (r.n <= MSG_PER_SEC) return false;
+    try { ws.close(4008, "too many messages"); } catch (e) { /* noop */ }
+    return true;
+  }
+
+  // 入れないときは理由を送ってから 4000 で閉じる
+  reject(ws, message) {
+    try { ws.send(JSON.stringify({ type: "error", fatal: true, message })); ws.close(4000, "rejected"); } catch (e) { /* noop */ }
+  }
+
+  // hello：合言葉が合えばその参加者としてつなぎ直し、合わなければ新しい参加者として入れる
+  async hello(ws, msg) {
+    if (!this.st) { try { ws.close(4004, "room gone"); } catch (e) { /* noop */ } return; }
+    const now = Date.now();
+    const token = typeof msg.token === "string" ? msg.token : "";
+    let me = token ? this.st.players.find(p => p.token === token) : null;
+    if (!me) {
+      if (this.st.mode !== "room" || this.st.status !== "lobby") return this.reject(ws, "この部屋はすでに対戦中です");
+      if (this.st.players.length >= MAX_PLAYERS) return this.reject(ws, "この部屋は満員です（4人まで）");
+      me = addPlayer(this.st, { name: cleanText(msg.name, NAME_MAX_LEN), isAI: false });
+    }
+    // 同じ人の古い接続は閉じる（タブを2つ開いた場合など）
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === ws) continue;
+      const b = other.deserializeAttachment();
+      if (b && b.pid === me.id) { try { other.close(4001, "replaced"); } catch (e) { /* noop */ } }
+    }
+    ws.serializeAttachment({ pid: me.id });
+    this.st.lastActive = now;
+    ws.send(JSON.stringify({ type: "joined", pid: me.id, token: me.token, code: this.st.code }));
+    advanceIfReady(this.st, now, this.connectedIds());
+    await this.save();
+    this.broadcast();
+  }
+
   async webSocketMessage(ws, raw) {
-    if (!this.st) return;
-    if (typeof raw !== "string" || raw.length > MAX_MSG_CHARS) return;
+    if (this.tooFast(ws)) return;
+    if (typeof raw !== "string") return;
+    if (raw.length > MAX_MSG_CHARS) { try { ws.close(4009, "too large"); } catch (e) { /* noop */ } return; }
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) return;
     const a = ws.deserializeAttachment();
-    if (!a || !a.pid) return;
+    if (!a || !a.pid) {
+      if (msg.type === "hello") await this.hello(ws, msg);
+      return; // hello の前のメッセージは無視する
+    }
+    if (!this.st) { try { ws.close(4004, "room gone"); } catch (e) { /* noop */ } return; }
     const pid = a.pid;
     const me = this.st.players.find(p => p.id === pid);
     if (!me) { try { ws.close(4002, "removed"); } catch (e) { /* noop */ } return; }
@@ -190,7 +224,7 @@ export class GameRoom extends DurableObject {
       case "leave":
         if (st.status === "lobby") {
           removePlayer(st, pid);
-          try { ws.close(1000, "left"); } catch (e) { /* noop */ }
+          try { ws.close(4002, "left"); } catch (e) { /* noop */ }
         }
         break;
       default:
@@ -205,13 +239,13 @@ export class GameRoom extends DurableObject {
   }
 
   async webSocketClose(ws) {
-    if (!this.st) return;
     try { ws.close(1000, "bye"); } catch (e) { /* noop */ }
+    const a = ws.deserializeAttachment();
+    if (!this.st || !a || !a.pid) return; // hello の前・入れなかった接続は何も変えない
     const now = Date.now();
     const connected = this.connectedIds(ws);
-    const a = ws.deserializeAttachment();
     // ロビーで抜けたホストは、つながっている人へ引き継ぐ
-    if (a && this.st.status === "lobby" && this.st.hostId === a.pid && !connected.has(a.pid)) {
+    if (this.st.status === "lobby" && this.st.hostId === a.pid && !connected.has(a.pid)) {
       const next = this.st.players.find(p => !p.isAI && connected.has(p.id));
       if (next) this.st.hostId = next.id;
     }
@@ -229,6 +263,7 @@ export class GameRoom extends DurableObject {
     if (connected.size === 0 && now >= this.st.lastActive + IDLE_CLOSE_MS) {
       await this.ctx.storage.deleteAll();
       this.st = null;
+      for (const ws of this.ctx.getWebSockets()) { try { ws.close(4004, "room gone"); } catch (e) { /* noop */ } }
       return;
     }
     if (connected.size > 0) this.st.lastActive = Math.max(this.st.lastActive, now - 1000);
