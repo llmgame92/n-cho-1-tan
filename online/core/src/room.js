@@ -183,8 +183,11 @@ export class GameRoom extends DurableObject {
     const away = hostAwaySince(st, sockets);
     if (away !== null && sockets.size > 0) times.push(Math.max(now, away + t.hostGraceMs));
     if (sockets.size === 0) times.push(st.lastActive + t.idleCloseMs);
-    if (this.failures > 0) times.push(now + t.retryMs * 2 ** Math.min(this.failures - 1, 8));
-    return times.length ? Math.min(...times) : null;
+    let next = times.length ? Math.min(...times) : null;
+    // 処理に失敗している間は間を空けてやり直す（過ぎた締め切りのまま、すぐ鳴り続けないように。
+    // 例外は step() で受け止めるので、Cloudflare のアラームの自動の再試行は効かない）
+    if (this.failures > 0) next = Math.max(next ?? 0, now + t.retryMs * 2 ** Math.min(this.failures - 1, 8));
+    return next;
   }
 
   // アラームの時刻が変わるときだけ設定する。要らなくなったアラームは消さずに残す（鳴っても何も変わらない。消すのも書き込みになる）

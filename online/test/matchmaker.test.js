@@ -1,30 +1,11 @@
 // ランダムマッチ（core/src/matchmaker.js）の組み分けを、Durable Object なしで確かめる（H4 の再現）。
-// matchmaker.js は "cloudflare:workers" を import するので、その1行だけを小さな代わりに差し替えて読み込む。
+// matchmaker.js は "cloudflare:workers" を import するので、その1行だけを差し替えて読み込む（helpers/load-do.js）。
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadDO, fakeSocket as baseSocket } from "./helpers/load-do.js";
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../core/src");
-
-async function loadMatchmaker() {
-  const source = fs.readFileSync(path.join(SRC, "matchmaker.js"), "utf8")
-    .replace('import { DurableObject } from "cloudflare:workers";', "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
-    .replaceAll('from "./', 'from "' + pathToFileURL(SRC).href + "/");
-  globalThis.WebSocketRequestResponsePair ??= class {};
-  return (await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))).Matchmaker;
-}
-
-function fakeSocket(name, at) {
-  return {
-    a: { at, queued: true, name }, readyState: 1, sent: [], closedWith: null,
-    deserializeAttachment() { return this.a; },
-    serializeAttachment(a) { this.a = a; },
-    send(s) { this.sent.push(JSON.parse(s)); },
-    close(code) { this.closedWith = code; this.readyState = 3; }
-  };
-}
+const loadMatchmaker = async () => (await loadDO("matchmaker.js")).Matchmaker;
+const fakeSocket = (name, at) => baseSocket({ at, queued: true, name });
 
 // 部屋を作る呼び出しを止めておき、あとでまとめて返す（await の途中で次の組み分けが走る状況を作る）
 function setup(sockets) {
