@@ -3,8 +3,10 @@
   "version": "0.0.1",
   "private": true,
   "description": "N長1短 online（非公式ファンメイド版）。原案：たむらかえさん（どんじゃす #16）",
+  "type": "module",
   "scripts": {
     "dev": "cd core && wrangler dev -c wrangler.dev.jsonc --ip 0.0.0.0 --port 8787",
+    "test": "node --test test/*.test.js",
     "deploy:core": "cd core && wrangler deploy",
     "deploy:site": "cd site && wrangler pages deploy --branch main",
     "pack": "sh scripts/pack.sh"
