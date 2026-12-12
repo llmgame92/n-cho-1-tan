@@ -22,7 +22,7 @@ node -e '
 
 cp README.md "$TMP/pkg/"
 rsync -a --exclude node_modules --exclude .wrangler --exclude '*.dev.vars' --exclude .DS_Store \
-  --exclude 'wrangler.test.jsonc' core "$TMP/pkg/"
+  --exclude 'wrangler.test.jsonc' --exclude 'wrangler.e2e.jsonc' core "$TMP/pkg/"
 rsync -a --exclude .wrangler --exclude .DS_Store --exclude 'public/download' site "$TMP/pkg/"
 
 (cd "$TMP/pkg" && zip -qr "$OUT" .)

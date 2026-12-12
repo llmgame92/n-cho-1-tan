@@ -1,0 +1,28 @@
+// 通し試験（npm run e2e。e2e/servers/online-server.mjs）専用：手元の wrangler dev でだけ使う。deploy には使わない（本番は wrangler.jsonc）。
+// 中身は wrangler.dev.jsonc と同じ（画面の site/public も同じ Worker から配る）で、IP ごとの回数の上限だけを大きくしてある。
+// 通し試験は、すべてのブラウザ・画面幅の試験が同じ 127.0.0.1 から部屋を作るので、本番の上限（1分に10部屋）ではすぐに 429 になる。
+// 上限を超えたときの 429 は、結合試験（wrangler.test.jsonc の RL_ADMIN）で確かめている。
+{
+  "name": "n1tan-online-e2e",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "../site/public", "run_worker_first": ["/api/*"] },
+  "vars": { "MAINTENANCE": "0", "DEV_ALLOW_LOCALHOST": "1" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "MATCH", "class_name": "Matchmaker" },
+      { "name": "BOARD", "class_name": "Board" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Matchmaker"] },
+    { "tag": "v2", "new_sqlite_classes": ["Board"] }
+  ],
+  "ratelimits": [
+    { "name": "RL_CREATE", "namespace_id": "1601", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_MATCH", "namespace_id": "1604", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_JOIN", "namespace_id": "1602", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_ADMIN", "namespace_id": "1603", "simple": { "limit": 1000, "period": 60 } }
+  ]
+}

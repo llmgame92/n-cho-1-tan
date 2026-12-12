@@ -102,6 +102,7 @@ online/                         オンライン版
   core/                         Worker と Durable Objects（サーバー側）
     wrangler.jsonc              本番の設定（Durable Objects の binding・migrations）
     wrangler.dev.jsonc          手元で動かす設定（画面も同じ Worker から配る）
+    wrangler.e2e.jsonc          通し試験（npm run e2e）用。wrangler.dev.jsonc と同じで、IP ごとの回数の上限だけ大きい
     src/
       index.js                  入口。/api/* の振り分け・Origin の確認・管理用の合言葉の確認
       room.js                   GameRoom：1部屋分の WebSocket と状態の保存・受け取るメッセージの検証

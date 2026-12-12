@@ -4,7 +4,7 @@
 //   ・はみ出し：開いているページで 250ms ごとに scrollWidth（html と body の大きい方）を測り、clientWidth
 //     （= innerWidth からスクロールバーを除いた幅）を 1 秒続けて超えた画面を記録する。
 //     揺れ・めくりなどの一瞬の演出は数えない。試験の最後にも、開いているページを測り直す。
-//   ・コンソールエラーと、捕まえられなかった例外（pageerror）
+//   ・コンソールエラーと、捕まえられなかった例外（pageerror）。試験の本体の間だけ（後片付けの中の分は stopWatchingConsole を参照）
 //   ・HTTP の 4xx/5xx 応答（試験が guard.allowHttpError() で「意図したもの」と宣言したものを除く）
 //   ・外部ホストへの通信（HTTP・WebSocket）。通信は実際には送らずに止め（abort）、記録して試験を失敗にする
 //   試験の終わりに1つでもあれば、まとめて失敗として報告する。
@@ -103,7 +103,14 @@ class Guard {
     this.overflows = [];
     this.shares = [];
     this.contexts = [];
+    this.watching = true;
   }
+
+  // 試験の本体が終わったら、コンソールの見張りをやめる。後片付けの中で Playwright が撮るスクリーンショット
+  // （screenshot: "only-on-failure" は、成否が決まる前に、閉じる前のページを毎回いったん撮る）は、
+  // WebKit ではページに <style> を差し込むので、この画面の CSP（style-src 'self'）に止められてコンソールエラーが出る。
+  // それはアプリのものではないので数えない。
+  stopWatchingConsole() { this.watching = false; }
 
   // 意図したコンソールエラー（理由をコメントで書いてから使う）
   allowConsoleError(re) { this.allowedConsole.push(re); }
@@ -137,7 +144,7 @@ class Guard {
     });
     const watchPage = page => {
       page.on("console", msg => {
-        if (msg.type() !== "error") return;
+        if (!this.watching || msg.type() !== "error") return;
         const text = msg.text();
         const where = (msg.location() && msg.location().url) || "";
         // 4xx/5xx の「Failed to load resource」は応答の側（httpErrors）で、意図したものかを判定する
@@ -148,6 +155,7 @@ class Guard {
         this.consoleErrors.push(text + (where ? "  @ " + where : ""));
       });
       page.on("pageerror", err => {
+        if (!this.watching) return;
         const text = String(err && err.stack || err);
         if (this.allowedConsole.some(re => re.test(text))) return;
         this.pageErrors.push(text);
@@ -204,6 +212,7 @@ export const test = base.extend({
   context: async ({ context, guard }, use) => {
     await guard.attach(context);
     await use(context);
+    guard.stopWatchingConsole();
     await guard.finalCheck(context);
   },
 
@@ -216,6 +225,7 @@ export const test = base.extend({
       created.push(ctx);
       return ctx.newPage();
     });
+    guard.stopWatchingConsole();
     for (const ctx of created) {
       await guard.finalCheck(ctx);
       await ctx.close();

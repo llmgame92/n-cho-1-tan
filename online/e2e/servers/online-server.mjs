@@ -1,4 +1,4 @@
-// オンライン版の試験用サーバー。core を wrangler dev（wrangler.dev.jsonc：画面の site/public も同じ Worker から配る）で起動する。
+// オンライン版の試験用サーバー。core を wrangler dev（wrangler.e2e.jsonc：wrangler.dev.jsonc と同じく画面の site/public も同じ Worker から配り、IP ごとの回数の上限だけ大きくしたもの）で起動する。
 // playwright.config.js の webServer から起動され、試験が終わると SIGTERM で止められる。
 // Durable Objects の保存先は毎回新しい一時フォルダにし、止まったときに消す（前回の部屋や受付箱を持ち越さない）。
 import { spawn } from "node:child_process";
@@ -13,7 +13,7 @@ const persistTo = mkdtempSync(join(tmpdir(), "n1tan-e2e-state-"));
 const wrangler = join(onlineDir, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 
 const child = spawn(wrangler, [
-  "dev", "-c", "wrangler.dev.jsonc",
+  "dev", "-c", "wrangler.e2e.jsonc",
   "--ip", "127.0.0.1", "--port", String(ONLINE_PORT),
   "--persist-to", persistTo,
   "--var", "ADMIN_TOKEN:" + E2E_ADMIN_TOKEN,
