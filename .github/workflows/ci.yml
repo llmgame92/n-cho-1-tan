@@ -1,0 +1,50 @@
+# 単体テスト（npm test）と通し試験（npm run e2e）を、push と pull request のたびに回す。
+# Cloudflare へのデプロイはしない。秘密情報も使わない（試験はこの中で立てた手元のサーバーだけを相手にする）。
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: online
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: online/package-lock.json
+
+      - name: 依存を入れる
+        run: npm ci
+
+      - name: 単体テスト
+        run: npm test
+
+      - name: 通し試験のブラウザを入れる（chromium・firefox・webkit）
+        run: npx playwright install --with-deps
+
+      - name: 通し試験（オンライン版と1台版・3ブラウザ×2画面幅）
+        run: npm run e2e
+
+      - name: 失敗したときの画面と見張りの記録を残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results
+          path: online/test-results/
+          retention-days: 7
