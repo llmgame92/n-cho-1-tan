@@ -2,7 +2,7 @@
 import { test, expect } from "../support/test.js";
 import { LOCAL_URL, OFFICIAL_LOCAL_ORIGIN, ONLINE_URL } from "../support/urls.js";
 import {
-  addDeckCard, deckAnyButton, deckButton, deckCardButton, deckCounts, deckDialog, deckRow, deckTab, firstRemovableCard, localTitle, openDeck,
+  addDeckCard, guideDialog, deckAnyButton, deckButton, deckCardButton, deckCounts, deckDialog, deckRow, deckTab, firstRemovableCard, localTitle, openDeck,
   openLocalTitle
 } from "../support/local.js";
 import { createRoom } from "../support/online.js";
@@ -70,7 +70,7 @@ test("デッキ不足：対戦4人に長所が足りないと警告が出て始�
   await expect(warning).toBeVisible();
   await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
 
-  await page.getByRole("button", { name: "対戦をはじめる（3回戦）" }).click();
+  await page.getByRole("button", { name: "対戦をはじめる（全3回戦）" }).click();
   await expect(toast(page, "デッキが足りません（長所があと1枚必要です）")).toBeVisible();
   await expect(localTitle(page)).toBeVisible();
 
@@ -80,7 +80,7 @@ test("デッキ不足：対戦4人に長所が足りないと警告が出て始�
   await expect(deckTab(dialog, "strengths", 40)).toBeVisible();
   await expect(warning).toHaveCount(0);
   await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
-  await page.getByRole("button", { name: "対戦をはじめる（3回戦）" }).click();
+  await page.getByRole("button", { name: "対戦をはじめる（全3回戦）" }).click();
   await expect(page.getByRole("button", { name: /^この\d+枚で決定する$/ })).toBeVisible();
 });
 
@@ -121,6 +121,10 @@ test("デッキの共有 URL：書き出したデッキを、別のブラウザ�
   await expect(other.getByRole("status").filter({ hasText: "共有されたデッキを読み込みました" })).toBeAttached(); // 読み上げ
   await expect(other).toHaveURL(LOCAL_URL + "/"); // 読み込んだら URL から #deck= を消す
   await expect(deckButton(other)).toHaveText(`🃏 デッキ編集（短所${deck.flaws}・長所${deck.strengths}）`);
+  // 初めて開いた人なので、デッキの確認に答えた後で遊び方ガイドが1回出る（重ねては出さない）
+  await expect(guideDialog(other)).toBeVisible();
+  await guideDialog(other).getByRole("button", { name: "ガイドを閉じる" }).click();
+  await expect(guideDialog(other)).toBeHidden();
 
   const dialog = await openDeck(other);
   await expect(deckRow(dialog, "E2E共有の短所")).toContainText("追加");

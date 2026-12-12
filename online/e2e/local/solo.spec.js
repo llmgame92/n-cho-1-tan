@@ -1,21 +1,26 @@
 // 1台で遊ぶ版：ソロモード（お題に答える → 結果の画像ができる）と、ルールの説明
 import { test, expect } from "../support/test.js";
 import { LOCAL_URL } from "../support/urls.js";
-import { clickUntil, jokerCard, jokerInput, localTitle, openLocalTitle, selectHandCard, usableHandCards } from "../support/local.js";
+import { clickUntil, closeCutin, jokerCard, jokerInput, localTitle, openLocalTitle, selectHandCard, usableHandCards } from "../support/local.js";
 
 test.use({ baseURL: LOCAL_URL });
 
-test("ルールの説明が開いて閉じる", async ({ page }) => {
+test("くわしいルールの説明が開いて閉じる（タイトルと、遊び方ガイドの最後から）", async ({ page }) => {
   await openLocalTitle(page);
-  const dialog = page.getByRole("dialog", { name: "◆ N長1短ゲームの遊び方" });
+  const dialog = page.getByRole("dialog", { name: "◆ N長1短ゲームのくわしいルール" });
   await expect(dialog).toBeHidden();
-  await page.getByRole("button", { name: "📖 ルール説明" }).click();
+  await page.getByRole("button", { name: "📖 くわしいルール" }).click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("追加ルール・勝敗")).toBeVisible();
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();
-  // 上のバーからも開ける
-  await page.getByRole("button", { name: "📖 ルール", exact: true }).click();
+  // 上のバーの「🔰 遊び方」→ ガイドの最後のページ →「くわしいルール」
+  await page.getByRole("button", { name: "🔰 遊び方", exact: true }).click();
+  const guide = page.getByRole("dialog", { name: "🔰 遊び方ガイド" });
+  await expect(guide).toBeVisible();
+  for (let i = 0; i < 3; i++) await guide.getByRole("button", { name: "次へ" }).click();
+  await guide.getByRole("button", { name: "📖 くわしいルール" }).click();
+  await expect(guide).toBeHidden();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();
@@ -26,6 +31,7 @@ test("ソロモード：N長2短・JOKER で答えを出し、2枚目の短所�
   await page.getByRole("button", { name: "N長2短（ブラックジャック）" }).click();
   await page.getByRole("button", { name: "ON", exact: true }).click();
   await page.getByRole("button", { name: "ソロモードをはじめる" }).click();
+  await closeCutin(page);
 
   await expect(page.getByText("手札10枚から相殺できる長所を選択")).toBeVisible();
   await expect(page.getByText("◆ 短所 ②（裏向き） ◆")).toBeVisible();
@@ -68,6 +74,7 @@ test("ソロモード：N長2短・JOKER で答えを出し、2枚目の短所�
 
   // 別のお題 → タイトルへ
   await page.getByRole("button", { name: "別のお題で遊ぶ" }).click();
+  await closeCutin(page);
   await expect(page.getByText("手札10枚から相殺できる長所を選択")).toBeVisible();
   await page.getByRole("button", { name: "← タイトル" }).click();
   await expect(localTitle(page)).toBeVisible();

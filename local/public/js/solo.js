@@ -8,6 +8,8 @@ import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
 import { render, showScreen, screenTimeout, refreshSoloOutputs } from "./render.js";
 import { showToast, announce, copyText } from "./ui.js";
+import { playCutins } from "./cutin.js";
+import { themeCutin } from "./views/cutin.js";
 
 export function startSoloGame() {
   const shortage = deckShortage(state.setup, "solo", deckCounts());
@@ -26,10 +28,14 @@ export function startSoloGame() {
     hand
   });
   showScreen("solo_turn");
+  // ソロは1回きりなので、回戦のカットインは出さず、テーマのカットインだけ
+  playCutins([themeCutin(pos, { solo: true })]);
 }
 
 // 手札のカードを選ぶ・外す（ソロ・対戦で共通）。p は { hand, selectedIndices }
-export function toggleCard(p, idx, flaw) {
+// quiet：対戦（1台を回す）では、JOKER を選んでも普通のカードと同じ音にして、きらきらも出さない（周りにバレないように）
+// max：対戦で1回に出せる枚数の上限（rules.js の maxPlayable）。maxText：上限に達したときのトーストの文
+export function toggleCard(p, idx, flaw, { quiet = false, max = null, maxText = "" } = {}) {
   const card = p.hand[idx];
   if (!card) return;
   if (cardBlocked(card, [flaw])) {
@@ -42,8 +48,13 @@ export function toggleCard(p, idx, flaw) {
     p.selectedIndices.splice(pos, 1);
     SFX.deselect();
   } else {
+    if (max !== null && p.selectedIndices.length >= max) {
+      SFX.buzzer();
+      showToast(maxText);
+      return;
+    }
     p.selectedIndices.push(idx);
-    if (card.isJoker) {
+    if (card.isJoker && !quiet) {
       SFX.joker();
       FX.sparkleJoker();
     } else {
@@ -60,8 +71,12 @@ export function toggleSoloCard(idx) {
 // 切り札アイデアを JOKER の欄に入れる（ソロ・対戦で共通）
 export function summonJokerIdea() {
   const idea = JOKER_IDEAS[Math.floor(Math.random() * JOKER_IDEAS.length)];
-  SFX.joker();
-  FX.sparkleJoker();
+  if (state.phase === "solo_turn") {
+    SFX.joker();
+    FX.sparkleJoker();
+  } else {
+    SFX.select();   // 対戦では周りにバレないように、普通の音だけ
+  }
   const target = state.phase === "solo_turn" ? state.solo : state.players[state.turnIndex];
   target.jokerText = idea;
   const el = document.getElementById(state.phase === "solo_turn" ? "solo-joker-input" : "multi-joker-input");
@@ -70,7 +85,7 @@ export function summonJokerIdea() {
 }
 
 // 出すカードを確かめる（ソロ・対戦で共通）。だめなら理由を出して false
-export function checkSubmission(p, { requireOne }) {
+export function checkSubmission(p, { requireOne, quiet = false }) {
   if (requireOne && p.selectedIndices.length === 0) {
     SFX.buzzer();
     showToast("長所カードを1枚以上選んでください");
@@ -82,7 +97,7 @@ export function checkSubmission(p, { requireOne }) {
     showToast("JOKERの長所を入力してください");
     return false;
   }
-  if (hasJoker) {
+  if (hasJoker && !quiet) {
     SFX.joker();
     FX.sparkleJoker();
   } else {

@@ -8,25 +8,49 @@
 //   compositionstart / compositionend … 日本語入力の変換中は画像を作り直さない
 //   focusout … コメント欄から離れたら画像を作り直す
 import { state } from "./state.js";
-import { loadDeck, loadSoundOn, saveSoundOn } from "./storage.js";
+import { loadDeck, loadSoundOn, saveSoundOn, loadGuideSeen, saveGuideSeen, loadHintsSeen } from "./storage.js";
 import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
-import { render, inputLocked, refreshSoloOutputs } from "./render.js";
-import { showToast, openDialog, closeDialog, handleDialogClosed, answerConfirm, noteActivation } from "./ui.js";
+import { render, inputLocked, refreshSoloOutputs, renderGuideBody, initLayout } from "./render.js";
+import { showToast, openDialog, closeDialog, handleDialogClosed, answerConfirm, noteActivation, onDialogClose } from "./ui.js";
+import { cutinActive, dismissCutinByUser } from "./cutin.js";
+import { GUIDE_PAGES } from "./views/guide.js";
 import { esc } from "./shared/text.js";
 import {
   startSoloGame, toggleSoloCard, summonJokerIdea, submitSoloTurn, triggerSoloReveal,
   onSoloCommentInput, scheduleSoloRefresh, openSoloXPost, openSoloXSearch, copySoloText
 } from "./solo.js";
 import {
-  togglePlayerRole, startMultiGame, showHand, toggleMultiCard, submitMultiTurn, revealHiddenFlaw, startVoting, runoff,
-  showVote, castVote, resolveTieByCardCount, nextRoundOrFinal, copyMultiText, returnToTitle
+  togglePlayerRole, startMultiGame, showHand, allSetNext, toggleMultiCard, submitMultiTurn, revealHiddenFlaw, startVoting, runoff,
+  showVote, pickVote, castSelectedVote, resolveTieByCardCount, nextRoundOrFinal, copyMultiText, returnToTitle
 } from "./multi.js";
 import {
   prepareShare, shareDeck, loadSharedDeckFromHash, openDeckModal, deckSetTab, deckAdd, deckToggleDefault, deckDeleteAdded, deckReset
 } from "./deck.js";
 
 const int = v => (/^\d+$/.test(String(v)) ? Number(v) : -1);
+
+// 遊び方ガイド（紙芝居）を最初のページから開く
+function openGuide() {
+  state.ui.guidePage = 0;
+  renderGuideBody();
+  openDialog("guide-modal", { focus: '[data-action="guide-next"]' });
+}
+function guideGo(delta) {
+  const next = state.ui.guidePage + delta;
+  if (next < 0 || next >= GUIDE_PAGES.length) return;
+  SFX.select();
+  state.ui.guidePage = next;
+  const last = next === GUIDE_PAGES.length - 1;
+  renderGuideBody({ focus: delta > 0 ? (last ? '[data-action="close-dialog"]' : '[data-action="guide-next"]') : (next === 0 ? '[data-action="guide-next"]' : '[data-action="guide-prev"]') });
+}
+// 閉じたら（はじめる・×・枠の外・Esc のどれでも）「見た」と残し、次からは自動で開かない。
+// close イベントは閉じた後に遅れて届くので、閉じる操作の時点でも残す（すぐ読み込み直されても残るように）
+onDialogClose("guide-modal", () => saveGuideSeen());
+function closeAnyDialog(dlg) {
+  if (dlg && dlg.id === "guide-modal") saveGuideSeen();
+  closeDialog(dlg);
+}
 
 function setSetup(key, value) {
   SFX.select();
@@ -39,6 +63,16 @@ const ACTIONS = {
     // 上の帯・ダイアログ
     "go-title": () => returnToTitle(),
     "open-rules": () => { SFX.select(); openDialog("rule-modal"); },
+    "open-guide": () => { SFX.select(); openGuide(); },
+    "guide-next": () => guideGo(1),
+    "guide-prev": () => guideGo(-1),
+    "guide-rules": () => { SFX.select(); closeDialog("guide-modal"); openDialog("rule-modal"); },
+    "close-hint": el => {
+      if (!Object.prototype.hasOwnProperty.call(state.ui.hintScreen, el.dataset.value)) return;
+      SFX.deselect();
+      state.ui.hintScreen[el.dataset.value] = -1;
+      render({ focus: "#app [data-screen-heading]" });
+    },
     "toggle-sound": () => {
       SFX.enabled = !SFX.enabled;
       saveSoundOn(SFX.enabled);
@@ -46,7 +80,7 @@ const ACTIONS = {
       render();
       showToast(SFX.enabled ? "効果音 ON" : "効果音 OFF");
     },
-    "close-dialog": el => closeDialog(el.closest("dialog")),
+    "close-dialog": el => closeAnyDialog(el.closest("dialog")),
     "confirm-ok": () => answerConfirm(true),
     "confirm-cancel": () => answerConfirm(false),
 
@@ -80,8 +114,10 @@ const ACTIONS = {
     // 対戦
     "show-hand": () => showHand(),
     "start-vote": () => startVoting(),
+    "all-set-next": () => allSetNext(),
     "show-vote": () => showVote(),
-    "vote": el => castVote(int(el.dataset.index)),
+    "pick-vote": el => pickVote(int(el.dataset.index)),
+    "cast-vote": () => castSelectedVote(),
     "runoff": () => runoff(),
     "tie-by-count": () => resolveTieByCardCount(),
     "next-round": () => nextRoundOrFinal(),
@@ -127,9 +163,15 @@ function lockedTarget(el) {
 let pointerDownOnBackdrop = null;
 
 function onClick(e) {
+  // カットイン：タップで閉じる（後ろの画面のボタンは押さない）
+  if (e.target instanceof Element && e.target.closest("#cutin")) {
+    e.preventDefault();
+    dismissCutinByUser();
+    return;
+  }
   const dlg = e.target instanceof HTMLDialogElement ? e.target : null;
   if (dlg && dlg.classList.contains("modal")) {
-    if (pointerDownOnBackdrop === dlg) closeDialog(dlg);
+    if (pointerDownOnBackdrop === dlg) closeAnyDialog(dlg);
     return;
   }
   const el = e.target.closest("[data-action]");
@@ -149,6 +191,9 @@ function initEvents() {
     pointerDownOnBackdrop = e.target instanceof HTMLDialogElement ? e.target : null;
     if (SFX.enabled) SFX.ensure();   // 効果音は、ページに触れた後でないと鳴らせない
   }, { passive: true, capture: true });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && cutinActive() && !document.querySelector("dialog[open]")) dismissCutinByUser();
+  });
   document.addEventListener("input", e => {
     const el = e.target.closest && e.target.closest("[data-action]");
     const fn = el && ACTIONS.input[el.dataset.action];
@@ -176,6 +221,7 @@ function initEvents() {
     if (e.target.id === "solo-preview") state.ui.soloPreviewOpen = e.target.open;
   }, true);
   document.querySelectorAll("dialog.modal").forEach(dlg => {
+    dlg.addEventListener("cancel", () => { if (dlg.id === "guide-modal") saveGuideSeen(); });   // Esc
     dlg.addEventListener("close", () => handleDialogClosed(dlg));
   });
   window.addEventListener("hashchange", () => { loadSharedDeckFromHash(); });
@@ -198,7 +244,8 @@ function observeBars() {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      const fixed = bar && !bar.hidden && getComputedStyle(bar).position === "fixed";
+      // 下の帯が画面の下に貼り付いている（固定・3段の骨組み）ときだけ、その高さをトーストなどの位置に足す
+      const fixed = bar && !bar.hidden && (getComputedStyle(bar).position === "fixed" || document.body.classList.contains("shell"));
       set("--sticky-h", (fixed ? Math.ceil(bar.getBoundingClientRect().height) : 0) + "px");
       const sticky = top && getComputedStyle(top).position === "sticky";
       set("--topbar-h", (sticky ? Math.ceil(top.getBoundingClientRect().height) : 0) + "px");
@@ -216,11 +263,17 @@ function init() {
     state.deck = loaded.edit;
     state.ui.loadFailed = loaded.status === "corrupt";
     state.ui.saveFailed = loaded.status === "unavailable";
+    state.ui.hintsSeen = loadHintsSeen();
     FX.init();
     initEvents();
     render();
+    initLayout();
     prepareShare();
-    loadSharedDeckFromHash();
+    // 初めて開いた人には、遊び方ガイドを自動で1回出す（閉じたら n1tan.guide.v1 に残る）。
+    // 共有デッキの URL から来た人には、デッキを読み込むかの確認に答えた後で出す（ダイアログを重ねない）
+    Promise.resolve(loadSharedDeckFromHash()).catch(() => {}).then(() => {
+      if (!loadGuideSeen() && !document.querySelector("dialog[open]") && state.phase === "title") openGuide();
+    });
   } catch (err) {
     const app = document.getElementById("app");
     if (app) app.innerHTML = '<div class="panel">初期化エラーが発生しました：' + esc(err && err.message ? err.message : String(err)) + "</div>";
