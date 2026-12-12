@@ -5,18 +5,20 @@
 .gold-mini { background: var(--gold); color: var(--ink); border-color: var(--gold-dark); }
 .join-row { display: flex; gap: 8px; margin-top: 12px; }
 .join-row input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.18em; font-weight: 800; }
-.room-code { font-size: 2.75rem; font-weight: 900; letter-spacing: 0.22em; color: var(--gold-light); margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+/* letter-spacing は最後の文字の後ろにも付くので、左にも同じだけ足して真ん中にそろえる */
+.room-code { font-size: 2.75rem; font-weight: 900; letter-spacing: 0.22em; padding-left: 0.22em; color: var(--gold-light); margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .lobby-list { display: grid; gap: 7px; }
 .lobby-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; background: rgba(0,0,0,0.28); border: 1px solid rgba(212,175,55,0.25); border-radius: var(--radius-sm); padding: 8px 11px; }
-.lobby-row .mini { margin-left: auto; padding: 4px 10px; font-size: 0.75rem; }
+.lobby-row .mini { margin-left: auto; padding: 4px 12px; font-size: 0.75rem; }
 .conn-dot { width: 9px; height: 9px; border-radius: 50%; background: #777; flex: none; }
 .conn-dot.on { background: #4cd18b; box-shadow: 0 0 6px #4cd18b; }
 .custom-row { display: grid; grid-template-columns: 128px 1fr; gap: 8px; align-items: center; margin-bottom: 9px; }
 .custom-kind { margin: 0; }
 .custom-kind .seg-btn { padding: 8px 4px; min-width: 0; }
 @media (max-width: 420px) { .custom-row { grid-template-columns: 1fr; margin-bottom: 16px; } }
-.by-tag { display: inline-block; margin-top: 6px; font-size: 0.6875rem; font-weight: 800; color: var(--gold-dark); background: rgba(212,175,55,0.14); border-radius: 6px; padding: 1px 6px; }
+.by-tag { display: inline-block; margin-top: 6px; font-size: 0.6875rem; font-weight: 800; color: #7a5c12; background: rgba(212,175,55,0.14); border-radius: 6px; padding: 1px 6px; }
 .flaw-card .by-tag, .flip-back .by-tag { color: var(--crimson-dark); background: rgba(158,42,43,0.1); }
+.card-btn.blocked .by-tag { color: var(--gold-light); }
 .by-inline { font-size: 0.625rem; opacity: 0.75; }
 .ok-mark { color: #4cd18b; font-weight: 900; }
 .pres-card.my-vote { outline: 2px solid var(--gold); }
@@ -29,35 +31,51 @@
 .queue-dots span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes qd { 0%, 80%, 100% { transform: scale(0.5); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
 .deck-now { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 800; }
-.deck-now .mini { padding: 4px 10px; font-size: 0.75rem; }
+.deck-now .mini { padding: 4px 12px; font-size: 0.75rem; }
 .deck-row input { text-transform: none; letter-spacing: normal; font-weight: 600; }
 .deck-warn { margin: 8px 0 0; color: #ffb4a8; font-weight: 800; font-size: 0.8125rem; }
 .down-list { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
 /* 画面下のバナー（PR）。高さは中身に合わせ、js/banner.js が実際の高さを --banner-h に入れる */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body.has-banner { padding-bottom: var(--banner-h, 64px); }
-body.has-banner .sticky-bar { bottom: var(--banner-h, 64px); }
-body.has-banner .toast { bottom: calc(var(--banner-h, 64px) + 84px); }
+/* --pr-h はバナーの実際の高さ（banner.js が測る）。バナーを出さない場面では --banner-h を 0 にする */
+body.has-banner { --banner-h: var(--pr-h, 64px); padding-bottom: var(--banner-h); }
+body.has-banner[data-status="select"], body.has-banner[data-status="vote"] { --banner-h: 0px; }
+body.has-banner[data-status="select"] .pr-banner, body.has-banner[data-status="vote"] .pr-banner { display: none; }
+@media (max-height: 480px) {
+  body.has-banner { --banner-h: 0px; }
+  body.has-banner .pr-banner { display: none; }
+}
+/* 下の決定ボタンはバナーの上。バナーがあるときは、画面の下端の余白（safe-area）はバナーの側だけで取る */
+body.has-banner .sticky-bar { bottom: var(--banner-h); }
+body.has-banner:not([data-status="select"]):not([data-status="vote"]) .sticky-bar { padding-bottom: 10px; }
+/* トーストは、下の決定ボタンとバナーの実際の高さの上に出す */
+.toast { bottom: calc(var(--banner-h, 0px) + var(--sticky-h, 0px) + 16px + env(safe-area-inset-bottom)); }
+body.has-sticky .toast, body.has-banner .toast { bottom: calc(var(--banner-h, 0px) + var(--sticky-h, 0px) + 16px); }
+.container { padding-bottom: max(116px, calc(var(--sticky-h, 0px) + 32px)); }
 .pr-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding-bottom: env(safe-area-inset-bottom);
+  display: flex; align-items: center; padding-left: env(safe-area-inset-left); padding-right: max(4px, env(safe-area-inset-right));
   background-color: #0b1a4a;
   background-image: linear-gradient(rgba(16,33,86,0.9) 1px, transparent 1px), linear-gradient(90deg, rgba(16,33,86,0.9) 1px, transparent 1px);
   background-size: 14px 14px; border-top: 1px solid rgba(159,209,255,0.35); box-shadow: 0 -4px 14px rgba(0,0,0,0.35); }
-.pr-link { display: flex; align-items: center; gap: 9px; min-height: 52px; max-width: 760px; margin: 0 auto; padding: 7px 42px 7px 12px; box-sizing: border-box; color: #fff; text-decoration: none; }
+.pr-link { display: flex; align-items: center; gap: 9px; min-height: 52px; max-width: 760px; margin: 0 auto; padding: 7px 8px 7px 12px; flex: 1 1 auto; min-width: 0; box-sizing: border-box; color: #fff; text-decoration: none; }
 .pr-tag { flex: none; font-size: 0.5625rem; font-weight: 900; letter-spacing: 0.08em; color: #9fd1ff; border: 1px solid rgba(159,209,255,0.6); border-radius: 4px; padding: 0 4px; }
 .pr-badge { flex: none; background: #1f4fd1; color: #fff; font-weight: 900; font-size: 0.75rem; padding: 4px 8px; border-radius: 7px; white-space: nowrap; }
 .pr-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; line-height: 1.3; }
 .pr-text strong { font-size: 0.8125rem; overflow-wrap: anywhere; }
 .pr-text small { font-size: 0.6875rem; color: #ffd27a; overflow-wrap: anywhere; }
 .pr-cta { flex: none; margin-left: auto; font-size: 0.75rem; font-weight: 900; color: #0b1a4a; background: #ffd27a; border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
-.pr-close { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); width: 26px; height: 26px; border: none; border-radius: 50%; background: rgba(255,255,255,0.16); color: #fff; font-size: 0.9375rem; line-height: 26px; padding: 0; cursor: pointer; }
-.pr-close:hover, .pr-close:focus-visible { background: rgba(255,255,255,0.3); }
+/* × は 44×44 の押せる範囲（見た目の丸は 28px）。リンクの横に並べて置き、リンクと重ならない */
+.pr-close { position: relative; z-index: 0; flex: none; width: 44px; height: 44px; border: none; border-radius: 50%; background: transparent; color: #fff; font-size: 0.9375rem; line-height: 1; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.pr-close::before { content: ""; position: absolute; z-index: -1; inset: 8px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+.pr-close:hover::before, .pr-close:focus-visible::before { background: rgba(255,255,255,0.3); }
+.pr-close:focus-visible { outline: 2px solid #ffd27a; outline-offset: -4px; }
 @media (max-width: 560px) { .pr-badge { display: none; } }
 @media (max-width: 430px) { .pr-cta { display: none; } .pr-link { gap: 8px; padding-left: 10px; } }
 /* 有志のサーバーの注意書き・フッター */
 .community-note { border-color: #9fd1ff; font-size: 0.8125rem; line-height: 1.6; }
 .community-note a { color: var(--gold-light); }
 .site-footer { text-align: center; font-size: 0.75rem; line-height: 1.9; color: rgba(250,246,236,0.7); margin: 6px 0 18px; }
-.site-footer a { color: var(--gold-light); }
+.site-footer a { color: var(--gold-light); display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
 @media (max-width: 360px) { .pr-cta { display: none; } .pr-link { padding-left: 10px; } .pr-tag { font-size: 0.5rem; } .pr-text strong { font-size: 0.75rem; } .pr-text small { font-size: 0.625rem; } }
 /* ---- 以前 HTML の style 属性に書いていたもの（CSP の style-src 'self' に合わせてクラスへ移した。見た目は同じ） ---- */
 .m-0 { margin: 0; }
@@ -125,3 +143,35 @@ h1:focus { outline: none; }
   body.screen-shake, .fx-flash.gold, .fx-flash.crimson { animation: none !important; }
   .queue-dots span { animation: none; opacity: 0.8; transform: none; }
 }
+
+/* ---- 小さい画面・横向き・押しやすさ（M10・M12・M13） ---- */
+/* 押せるものは 44×44 以上 */
+.btn, .seg-btn, .sound-btn { min-height: 44px; }
+.btn.subtle, .sound-btn { min-width: 44px; }
+.btn.mini { min-height: 44px; }
+/* 上のバー：1行に収める。ロゴは縮めて省略し、狭い幅ではボタンの文字を読み上げだけにする */
+/* 標準の文字の大きさでは1行に収まる。文字を大きくしたときは折り返す */
+.topbar-inner { flex-wrap: wrap; }
+.topbar-left { flex: 1 1 auto; }
+.brand-mini { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.round-pill, .topbar-left .btn { flex: none; white-space: nowrap; }
+.tb-btn { padding: 6px 10px; justify-content: center; }
+@media (max-width: 559px) { body:not([data-screen="title"]) .brand-mini { display: none; } }
+@media (max-width: 379px) {
+  .tb-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .topbar { padding-left: 10px; padding-right: 10px; }
+}
+/* 点数の札：名前が長くても状態（考え中・✓）と点数は折り返さず、名前の側を省略する */
+.score-chip .score-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-chip .score-flag { margin-right: auto; }
+.score-chip .score-flag, .score-chip > strong { flex: none; white-space: nowrap; }
+/* 横向き・高さの低い画面：上のバーと下の決定ボタンを詰める */
+@media (max-height: 480px) {
+  .topbar { padding-top: 4px; padding-bottom: 4px; }
+  .sticky-bar { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .container { padding-top: 10px; }
+}
+/* 横向きの切り欠き（safe-area）の左右 */
+.topbar, .sticky-bar { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+.container { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+input { min-height: 44px; }

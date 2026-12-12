@@ -25,7 +25,7 @@ export function renderBanner() {
   let el = document.getElementById("pr-banner");
   const show = IS_OFFICIAL && !bannerClosed();
   document.body.classList.toggle("has-banner", show);
-  if (!show) { if (el) el.remove(); document.body.style.removeProperty("--banner-h"); return; }
+  if (!show) { if (el) el.remove(); document.body.style.removeProperty("--pr-h"); return; }
   if (el) return;
   el = document.createElement("aside");
   el.id = "pr-banner";
@@ -40,8 +40,9 @@ export function renderBanner() {
     '</a>' +
     '<button type="button" class="pr-close" aria-label="このお知らせを閉じる" data-action="close-banner">×</button>';
   document.body.appendChild(el);
-  // 端末ごとに文字の幅が違うので、実際の高さを測って下の決定ボタンなどをその上に置く（CSSOM なので CSP の style-src に触れない）
-  const fit = () => { if (el.isConnected) document.body.style.setProperty("--banner-h", el.offsetHeight + "px"); };
+  // 端末ごとに文字の幅が違うので、実際の高さを --pr-h に入れ、下の決定ボタンなどをその上に置く（CSSOM なので CSP の style-src に触れない）。
+  // 長所を選ぶ・投票のあいだと、高さの低い画面（横向きのスマホ）では出さない（online.css が --banner-h を 0 にする）
+  const fit = () => { if (el.isConnected) document.body.style.setProperty("--pr-h", el.offsetHeight + "px"); };
   fit();
   if (window.ResizeObserver) new ResizeObserver(fit).observe(el);
   else window.addEventListener("resize", fit);

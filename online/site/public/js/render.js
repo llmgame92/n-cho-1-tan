@@ -13,15 +13,16 @@ function renderTopbar() {
   const bar = document.getElementById("topbar-inner");
   const v = S.view;
   const inGame = S.screen === "room" && v && v.status !== "lobby";
+  // 狭い幅でも1行に収める：ロゴは部屋の中では隠し、ボタンの文字は読み上げだけにする（online.css）
   bar.innerHTML =
       '<div class="topbar-left">' +
-        (S.screen !== "title" ? '<button type="button" class="btn subtle" data-action="leave">← 退出</button>' : '') +
+        (S.screen !== "title" ? '<button type="button" class="btn subtle tb-btn" data-action="leave"><span aria-hidden="true">←</span> 退出</button>' : '') +
         '<span class="brand-mini">◆ N長1短 online</span>' +
-        (inGame && v.round ? '<span class="pill">Round ' + Number(v.round) + ' / ' + Number(v.maxRounds) + '</span>' : '') +
+        (inGame && v.round ? '<span class="pill round-pill">Round ' + Number(v.round) + ' / ' + Number(v.maxRounds) + '</span>' : '') +
       '</div>' +
       '<div class="topbar-right">' +
-        '<button type="button" class="btn subtle" data-action="open-rules" data-key="rules-top">📖 ルール</button>' +
-        '<button type="button" class="sound-btn ' + (SFX.enabled ? '' : 'off') + '" aria-pressed="' + SFX.enabled + '" data-action="toggle-sound">' + (SFX.enabled ? '🔊 音 ON' : '🔇 音 OFF') + '</button>' +
+        '<button type="button" class="btn subtle tb-btn" data-action="open-rules" data-key="rules-top"><span aria-hidden="true">📖</span><span class="tb-label"> ルール</span></button>' +
+        '<button type="button" class="sound-btn tb-btn ' + (SFX.enabled ? '' : 'off') + '" aria-pressed="' + SFX.enabled + '" data-action="toggle-sound"><span aria-hidden="true">' + (SFX.enabled ? '🔊' : '🔇') + '</span><span class="tb-label"> ' + (SFX.enabled ? '音 ON' : '音 OFF') + '</span></button>' +
       '</div>';
 }
 
@@ -63,6 +64,7 @@ function renderStickyBar() {
   const p = me();
   if (S.screen === "room" && v && v.status === "select" && p && !p.submitted) {
     bar.hidden = false;
+    document.body.classList.add("has-sticky");
     bar.innerHTML =
       '<div class="sticky-bar-inner">' +
         '<span class="pill">選択中：' + S.sel.length + '枚</span>' +
@@ -71,6 +73,7 @@ function renderStickyBar() {
   } else {
     bar.hidden = true;
     bar.innerHTML = "";
+    document.body.classList.remove("has-sticky");
   }
 }
 
@@ -166,6 +169,12 @@ function tickTimers() {
 }
 
 export function initRender() {
+  // 下の決定ボタンの実際の高さを --sticky-h に入れる（トーストと本文の下の余白をその上に置く。CSSOM なので CSP に触れない）
+  const sticky = document.getElementById("sticky-bar");
+  const fit = () => document.body.style.setProperty("--sticky-h", (sticky.hidden ? 0 : sticky.offsetHeight) + "px");
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(sticky);
+  window.addEventListener("resize", fit);
+  fit();
   setInterval(tickTimers, 250);
   document.addEventListener("compositionstart", () => { S.composing = true; });
   document.addEventListener("compositionend", () => {

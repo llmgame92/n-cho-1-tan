@@ -677,10 +677,10 @@
     /* 矛盾NGカード */
     .card-btn.blocked {
       background: #2c2825;
-      color: #8c857b;
+      color: #b3aca1;
       border-color: #4a423d;
       box-shadow: none;
-      opacity: 0.72;
+      cursor: not-allowed;
     }
     .card-btn.blocked::before { background: #57534e; }
     .card-btn.blocked .card-top { color: #a8a29e; }
@@ -848,7 +848,7 @@
       font-size: 0.75rem;
       font-weight: 900;
       letter-spacing: 0.08em;
-      color: var(--gold-dark);
+      color: #7a5c12;
       margin: 14px 0 6px;
     }
     .modal-box ul {
@@ -877,7 +877,7 @@
       font-size: 0.6875rem;
       font-weight: 900;
       letter-spacing: 0.1em;
-      color: var(--gold-dark);
+      color: #7a5c12;
       margin-bottom: 4px;
     }
 
@@ -892,13 +892,14 @@
       color: var(--gold-light);
       border: 1.5px solid var(--gold);
       padding: 10px 18px;
-      border-radius: 999px;
+      border-radius: 22px;
       font-size: 0.8125rem;
       font-weight: 800;
       z-index: 95;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       display: none;
-      max-width: 90vw;
+      width: max-content;
+      max-width: min(90vw, 560px);
       text-align: center;
     }
     .toast.show {

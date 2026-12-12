@@ -80,7 +80,8 @@ export function scoreStrip(v, flagFn) {
     '<div class="score-strip">' +
       v.players.map(p => (
         '<div class="score-chip ' + (p.id === v.youId ? 'active' : '') + '">' +
-          '<span><strong>' + esc(p.name) + '</strong> ' + (flagFn ? flagFn(p) : '') + (!p.isAI && !p.connected ? ' <span class="muted">（切断中）</span>' : '') + '</span>' +
+          '<strong class="score-name">' + esc(p.name) + '</strong>' +
+          '<span class="score-flag">' + (flagFn ? flagFn(p) : '') + (!p.isAI && !p.connected ? ' <span class="muted">（切断中）</span>' : '') + '</span>' +
           '<strong class="gold-text">' + Number(p.score) + 'pt</strong>' +
         '</div>'
       )).join("") +
