@@ -1,0 +1,190 @@
+# N長1短ゲーム（非公式ファンメイド版）のソース
+
+## 1. これは何か
+
+YouTube チャンネル『どんじゃす』の [#16「たむらさんが作ってきたカードゲームが面白すぎる」](https://www.youtube.com/watch?v=XOJwDgUwL_M) で、たむらかえさんが発案されたカードゲーム『N長1短ゲーム』を、ブラウザで遊べるようにしたものです。
+
+一視聴者が作った**非公式のファンメイド版**です。どんじゃすのお二人・番組・関係者の方とは関係がなく、公認や監修を受けたものでもありません。ゲームの原案と、番組に由来するカードの内容の権利は、それぞれの権利者に帰属します。
+
+公開しているのは次の2つです。
+
+| 版 | 公開先 | このリポジトリの場所 |
+|---|---|---|
+| 1台で遊ぶ版 | https://n-cho-1-tan.pages.dev | `local/` |
+| オンライン版（N長1短 online） | https://n-cho-1-tan-online.pages.dev | `online/` |
+
+このリポジトリは、安全性を確かめていただくために読みやすく整理したものです。セキュリティに関わる事実（保存するデータ・通信先・入力の検証など）は [SECURITY.md](SECURITY.md) に、コードの場所を添えてまとめています。
+
+## 2. 遊び方（要約）
+
+- お題として**ポジション**（採用面接・友達・恋人・ルームメイト・仕事相手）と、強烈な**短所**が1枚出ます。
+- 各自が手札の**長所**カードを1枚以上出し、「この人なら許せる」と思わせます。手札10枚を3回戦でやりくりするので、少ない枚数で納得させるほど有利です。
+- 短所と完全に矛盾する長所（例：「キレやすい」と「絶対に怒らない」）は出せません。
+- 全員で一番納得した回答に投票します（自分にも入れられます）。
+- 追加ルール：**N長2短（ブラックジャック）**は2枚目の短所が伏せられていて、出し終えた後にめくられます。**ジョーカー**は自由に書ける長所カードです。
+
+版ごとの違い：
+
+- **1台で遊ぶ版**：ソロモード（1人でお題に答え、結果を画像にして SNS で共有）と、対戦モード（1台の端末を回して2〜4人。CPU も入れられる）。カードの追加・削除（デッキ編集）と、デッキを URL で共有する機能があります。
+- **オンライン版**：それぞれのスマホ・PC から同じ部屋に入って遊びます。部屋を作って部屋コードを送るか、ランダムマッチ（足りない人数は CPU）。対戦の前に、自分で考えた長所・短所を3枚まで入れられます。
+
+## 3. 全体の構成
+
+```mermaid
+flowchart LR
+  subgraph L["1台で遊ぶ版（local/）"]
+    LB["ブラウザ"] -- "最初に HTML・CSS・JS を読むだけ" --> LP["Cloudflare Pages<br>（静的ファイル）"]
+  end
+  subgraph O["オンライン版（online/）"]
+    OB["ブラウザ"] -- "画面（HTML・CSS・JS）" --> OP["Cloudflare Pages<br>site/public"]
+    OB -- "/api/*（HTTP・WebSocket）" --> OF["Pages Functions<br>site/functions/api/[[path]].js"]
+    OF -- "サービスバインディング CORE<br>（中身はそのまま渡す）" --> OW["Worker<br>core/src/index.js"]
+    OW --> R["Durable Object GameRoom<br>1部屋に1つ（room.js）"]
+    OW --> M["Durable Object Matchmaker<br>全体で1つ（matchmaker.js）"]
+    OW --> BD["Durable Object Board<br>お問い合わせの受付箱・全体で1つ（board.js）"]
+  end
+```
+
+文字で書くと次のとおりです。
+
+```
+1台で遊ぶ版:  ブラウザ ──(最初の読み込みだけ)──> Cloudflare Pages の静的ファイル
+              遊んでいる間はサーバーと通信しない。ゲームはすべてブラウザの中で進む。
+
+オンライン版: ブラウザ ──画面──> Cloudflare Pages（site/public）
+              ブラウザ ──/api/*──> Pages Functions ──CORE──> Worker（core）──> Durable Objects
+                                                                            ├ GameRoom（部屋ごと）
+                                                                            ├ Matchmaker（ランダムマッチ）
+                                                                            └ Board（お問い合わせの受付箱）
+              ゲームの状態はすべてサーバー（GameRoom）が持ち、各ブラウザにはその人が見てよいものだけを送る。
+```
+
+core の Worker は公開 URL を持たず（`core/wrangler.jsonc` の `workers_dev: false`・`preview_urls: false`）、Pages からサービスバインディング経由でだけ呼ばれます。
+
+## 4. ディレクトリ構成
+
+```
+README.md                       このファイル
+SECURITY.md                     セキュリティに関わる事実のまとめ（コードの場所つき）
+local/public/                   1台で遊ぶ版（このフォルダをそのまま静的配信する）
+  index.html                    画面の骨組み・ルール説明・デッキ編集の枠。下の CSS と JS を読み込む
+  style.css                     見た目
+  _headers                      Cloudflare Pages の応答ヘッダ（検索に出さない）
+  js/                           ふつうの <script> として index.html から次の順に読み込む（関数と変数はページ全体で共有）
+    sfx.js                      効果音（Web Audio API でその場で合成。音声ファイルは使わない）
+    fx.js                       演出（紙吹雪・光の粒・フラッシュ・画面の揺れ）
+    data.js                     カードのデータ（ポジション・短所・長所・矛盾の組など）
+    util.js                     小道具（シャッフル・HTML エスケープ esc()・トースト・コピー・ルール説明の開閉）
+    deck.js                     デッキ編集と、デッキを URL（#deck=）で共有する仕組み。localStorage に保存
+    state.js                    ゲームの状態
+    cpu.js                      CPU の考え方
+    solo.js                     ソロモードの進行・結果の画像づくり・X への投稿文
+    multi.js                    対戦モード（1台を回して遊ぶ）の進行
+    render.js                   共通の画面部品と描画・タイトル画面
+    views-solo.js               ソロモードの画面
+    views-multi.js              対戦モードの画面
+    main.js                     起動
+online/                         オンライン版
+  README.md                     配布用の手順書（自分で立てる人向け）
+  package.json                  npm run dev / test / deploy:core / deploy:site / pack
+  core/                         Worker と Durable Objects（サーバー側）
+    wrangler.jsonc              本番の設定（Durable Objects の binding・migrations）
+    wrangler.dev.jsonc          手元で動かす設定（画面も同じ Worker から配る）
+    src/
+      index.js                  入口。/api/* の振り分け・Origin の確認・管理用の合言葉の確認
+      room.js                   GameRoom：1部屋分の WebSocket と状態の保存・受け取るメッセージの検証
+      game.js                   ゲームの進行（純粋な関数）・入力の掃除 cleanText()・各人に見せるもの viewFor()
+      matchmaker.js             Matchmaker：ランダムマッチの待ち合わせ
+      board.js                  Board：お問い合わせの受付箱と回数制限
+      deckcode.js               共有デッキのコードを読む（大きさ・枚数の上限つき）
+      codes.js                  部屋コード（5文字）を作る・形を確かめる
+      limits.js                 入力の上限・時間の上限の一覧
+      data.js                   カードのデータ（1台版と同じ中身）
+      appid.js                  アプリの名前（/api/health が返す）
+  site/                         Cloudflare Pages（画面）
+    wrangler.toml               Pages の設定（core へのサービスバインディング CORE）
+    functions/api/[[path]].js   /api/* を core へそのまま渡す（1行）
+    public/
+      index.html                ゲームの画面の骨組み・ルール説明
+      terms.html / selfhost.html  免責事項・データの扱い・お問い合わせ / 自分でホストする方法
+      doc.js / doc.css          上の2ページの小さな処理（お問い合わせの送信など）と見た目
+      style.css / online.css    見た目
+      fx.js                     効果音と演出（1台版の sfx.js・fx.js と同じもの）
+      _headers                  Cloudflare Pages の応答ヘッダ
+      js/                       画面のプログラム（ES modules。main.js が入口）
+        main.js                 入口・起動。画面の onclick から呼ぶ関数だけを window に出す
+        config.js               定数（版・リンク先・公式サーバーかどうか）
+        storage.js              localStorage の読み書き（キーは3種類だけ）
+        state.js                画面の状態
+        util.js                 HTML エスケープ esc()・トースト・コピー
+        net.js                  サーバーとの通信（WebSocket・/api/*）と画面の切り替え
+        actions.js              部屋の中での操作（サーバーへ送るメッセージ）
+        banner.js               画面下のお知らせ（公式サーバーだけ）
+        render.js               描画の土台・残り時間の表示
+        views/                  各画面の HTML（title / room / game / parts）
+  scripts/
+    admin.sh                    運営者用：受付箱を読む・消す（合言葉はリポジトリの外のファイルから読む）
+    pack.sh                     配布用の zip を作る（admin.sh・.dev.vars などは入れない）
+  test/                         npm test の単体テスト（node:test）
+```
+
+## 5. 通信と保存データ（要約）
+
+詳しくは [SECURITY.md](SECURITY.md) を見てください。
+
+- **1台で遊ぶ版**は、ページを読み込んだ後はサーバーと通信しません。保存するのはブラウザの localStorage の `n1tan.deck.v1`（デッキ編集の内容）だけです。デッキの共有 URL は中身を URL の `#` の後ろに入れるので、サーバーへは送られません。
+- **オンライン版**の通信先は、画面を配っている同じサーバーの `/api/*` だけです。
+- オンライン版のサーバーが保存するのは、部屋の状態（名前・手札・自作カード・投票・得点など。誰もつながっていない状態で約20分たつと消える）と、お問い合わせ（運営者が消すまで残る）です。
+- オンライン版のブラウザに保存するのは、名前・部屋に戻るための合言葉・お知らせを閉じた時刻の3つです。
+- どちらの版も Cookie・アクセス解析・広告・外部のスクリプトやフォントは使っていません。
+
+## 6. 動かし方・テスト・デプロイ
+
+必要なもの：Node.js 20 以上（オンライン版のみ。1台で遊ぶ版は静的ファイルなので不要）。
+
+### 1台で遊ぶ版
+
+`local/public` を静的ファイルとして配れば動きます。手元なら例えば次のとおりです。
+
+```
+cd local/public
+python3 -m http.server 8000
+# ブラウザで http://localhost:8000/ を開く
+```
+
+### オンライン版
+
+```
+cd online
+npm install
+npm run dev      # http://localhost:8787 で画面とサーバーが両方動く（Ctrl + C で止まる）
+npm test         # 単体テスト（node:test。追加の依存なし）
+```
+
+`npm run dev` は `--ip 0.0.0.0` で起動するので、同じ Wi-Fi のほかの端末からも `http://（PC の IP アドレス）:8787` で入れます。管理用の受付箱を手元で試すときは、`online/core/.dev.vars` に `ADMIN_TOKEN=（好きな文字列）` を書きます（このファイルは git の管理外です）。
+
+### 自分の Cloudflare にデプロイする
+
+手順は [online/README.md](online/README.md) の「B. 自分の Cloudflare に置く」にあります。要点だけ書くと次のとおりです。
+
+```
+cd online
+npx wrangler login
+npm run deploy:core                                   # Worker と Durable Objects
+npx wrangler pages project create （名前） --production-branch main
+# site/wrangler.toml の name を（名前）に書き換えてから
+npm run deploy:site                                   # 画面と Pages Functions
+```
+
+受付箱を使う場合だけ、合言葉を `npx wrangler secret put ADMIN_TOKEN`（`online/core` で実行）で設定します。設定しなければ管理用の入口は常に 403 を返します。
+
+## 7. 使うときのお願い
+
+- 原案のクレジット（たむらかえさん・どんじゃす #16）を消さないでください。
+- 販売・広告などで収益を得る使い方はしないでください。
+- 権利者の方からお申し出があった場合は、公開を止めてください。
+
+## 8. 履歴の読み方
+
+- 最初のコミット（`公開中の版をそのまま取り込む`）は、公開中の版のファイルをそのまま取り込んだものです。
+- その後のコミットは、見た目・動き・文言・通信の仕様を変えずに読みやすくするための整理と、テスト・文書の追加です。`git log` で1つずつ、`git diff <最初のコミット> HEAD` でまとめて差分を見られます。
