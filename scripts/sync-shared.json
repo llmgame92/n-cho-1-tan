@@ -1,0 +1,7 @@
+{
+  "comment": "shared/ の正本を写す先（リポジトリの根からの相対パス）。写し先を増やすときは targets に足して node scripts/sync-shared.mjs を実行する。",
+  "targets": [
+    "local/public/js/shared",
+    "online/core/src/shared"
+  ]
+}

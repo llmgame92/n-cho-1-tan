@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "1台版とオンライン版で共通のカードデータ・共有コード・文字の掃除の正本。写しは scripts/sync-shared.mjs が作る。"
+}
