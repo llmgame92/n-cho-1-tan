@@ -29,15 +29,31 @@ export async function addDeckCard(dialog, kind, text) {
 }
 // デッキの1行（カードの文と「外す」「戻す」「削除」のボタン）
 export const deckRow = (dialog, text) => dialog.getByRole("listitem").filter({ hasText: text });
+// 行のボタン。見た目は「外す」「戻す」「削除」だけだが、読み上げでは「「<カードの文>」を外す」のように、どのカードかが付く
+export const deckCardButton = (dialog, text, verb) => dialog.getByRole("button", { name: `「${text}」を${verb}`, exact: true });
+export const deckAnyButton = (dialog, verb) => dialog.getByRole("button", { name: new RegExp(`^「.+」を${verb}$`) });
 // まだデッキに入っている初期カードの最初の1行の文
 export async function firstRemovableCard(dialog) {
-  const row = dialog.getByRole("listitem").filter({ has: dialog.page().getByRole("button", { name: "外す", exact: true }) }).first();
-  return (await row.innerText()).replace(/外す\s*$/, "").trim();
+  const name = await deckAnyButton(dialog, "外す").first().getAttribute("aria-label");
+  return /^「(.+)」を外す$/.exec(name)[1];
 }
 
 // ---------------------------------------------------------------------------
 // 手札を選んで出す（ソロ・対戦で共通）
 // ---------------------------------------------------------------------------
+// 1台版は、画面が切り替わった直後（約0.4秒）に画面の中のボタンを押しても何も起きない
+// （連打で次の画面の同じ位置のボタンが押されないように、という仕様）。試験は人より速く押すので、
+// 押したことが画面に出る（done() が true になる）まで押し直す。押せていれば押し直さない（選ぶ・外すの切り替えを戻さない）
+export async function clickUntil(button, done) {
+  await expect(async () => {
+    if (!(await done())) await button.click({ timeout: 5_000 });
+    expect(await done()).toBe(true);
+  }).toPass({ timeout: 15_000, intervals: [100, 200, 300] });
+}
+// 手札の1枚を選ぶ（選ばれたら aria-pressed が true になる）
+export async function selectHandCard(card) {
+  await clickUntil(card, async () => (await card.getAttribute("aria-pressed")) === "true");
+}
 export const usableHandCards = page => page.getByRole("button", { name: /^長所/ }).filter({ hasNotText: "矛盾NG" });
 export const jokerCard = page => page.getByRole("button", { name: /^👑 JOKER/ });
 export const jokerInput = page => page.getByLabel("👑 JOKER：オリジナル長所を入力");
@@ -60,39 +76,42 @@ export async function playLocalMultiToFinal(page, { jokerRound = 1, onScreen, ma
     next: btn(/^(第\d回戦へ進む|最終結果を見る)$/)
   };
   const any = Object.values(t).reduce((a, b) => a.or(b)).first();
+  // 押すと画面が切り替わって、そのボタンが消える。切り替わった直後で押しても何も起きなかったときは押し直す
+  const press = button => clickUntil(button, async () => !(await button.isVisible()));
   let jokers = 0;
   let usedRunoff = false;
   for (let step = 0; step < maxSteps; step++) {
     await expect(any).toBeVisible();
     if (await t.final.isVisible()) { if (onScreen) await onScreen("final", page); return { jokers }; }
-    if (await t.cover.isVisible()) { await t.cover.click(); continue; }
+    if (await t.cover.isVisible()) { await press(t.cover); continue; }
     if (await t.submit.isVisible()) {
       const round = Number((/Round (\d)/.exec(await page.getByText(/^Round \d \/ 3$/).textContent()) || [])[1] || 0);
       if (round === jokerRound && await jokerCard(page).count()) {
         jokers++;
-        await jokerCard(page).click();
+        await selectHandCard(jokerCard(page));
         await jokerInput(page).fill(`E2E ジョーカー ${jokers}`);
       } else if (await usableHandCards(page).count()) {
-        await usableHandCards(page).first().click();
+        await selectHandCard(usableHandCards(page).first());
       }
-      await t.submit.click();
+      await press(t.submit);
       continue;
     }
     // めくった後も、札の表面の「めくる」ボタンは裏面に隠れて DOM に残るので、「投票へ進む」を先に見る
-    if (await t.toVote.isVisible()) { if (onScreen) await onScreen("reveal", page); await t.toVote.click(); continue; }
+    if (await t.toVote.isVisible()) { if (onScreen) await onScreen("reveal", page); await press(t.toVote); continue; }
     if (await t.reveal.isVisible()) {
-      if (await t.reveal.isEnabled()) await t.reveal.click();
-      await expect(t.toVote).toBeVisible(); // めくる演出のあとに出る
+      // 押すと、めくる演出（0.75秒）の間はボタンが押せなくなり、そのあとに「投票へ進む」が出る
+      await clickUntil(t.reveal, async () => (await t.toVote.isVisible()) || (await t.reveal.isDisabled()));
+      await expect(t.toVote).toBeVisible();
       continue;
     }
-    if (await t.voteCover.isVisible()) { await t.voteCover.click(); continue; }
-    if (await t.vote.isVisible()) { await t.vote.click(); continue; }
+    if (await t.voteCover.isVisible()) { await press(t.voteCover); continue; }
+    if (await t.vote.isVisible()) { await press(t.vote); continue; }
     if (await t.runoff.isVisible()) {
       // 同票：1度は決選投票、それでも決まらなければ原作ルール（少ない枚数）で
-      if (!usedRunoff) { usedRunoff = true; await t.runoff.click(); } else { await t.byCount.click(); }
+      if (!usedRunoff) { usedRunoff = true; await press(t.runoff); } else { await press(t.byCount); }
       continue;
     }
-    if (await t.next.isVisible()) { if (onScreen) await onScreen("tally", page); await t.next.click(); continue; }
+    if (await t.next.isVisible()) { if (onScreen) await onScreen("tally", page); await press(t.next); continue; }
   }
   throw new Error("最終結果まで進みませんでした");
 }

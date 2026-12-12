@@ -57,6 +57,6 @@ test("ロビーと対戦中の再読み込み、タブを閉じて招待 URL で
   await voteButtons(guest).first().click();
   await voteButtons(host).first().click();
   for (const p of [host, guest]) {
-    await expect(p.getByRole("heading", { name: /開票結果/ })).toBeVisible();
+    await expect(p.getByRole("heading", { name: /^◆ 開票結果（全\d+票）$/ })).toBeVisible();
   }
 });

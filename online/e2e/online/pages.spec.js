@@ -17,9 +17,9 @@ test("ルールの説明がタイトルと部屋の上のバーから開いて�
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();
 
-  // 部屋の中（上のバーの「ルール」）からも開ける
+  // 部屋の中（上のバーの「ルール」）からも開ける。絵文字は読み上げから外してあるので、名前は「ルール」
   await createRoom(page, "ルール確認");
-  await page.getByRole("button", { name: "📖 ルール", exact: true }).click();
+  await page.getByRole("banner").getByRole("button", { name: "ルール", exact: true }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();
@@ -33,13 +33,13 @@ test("タイトルの下のリンクから免責事項と自分でホストす�
   // 表示しているサーバーの名前と、公式ではない旨
   await expect(page.getByText(new URL(ONLINE_URL).host, { exact: true })).toBeVisible();
   await expect(page.getByText(/ここは有志が立てたサーバー/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "7. お問い合わせ" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^\d+\. お問い合わせ$/ })).toBeVisible();
   await page.getByRole("link", { name: "← N長1短 online へ" }).click();
   await expect(titleHeading(page)).toBeVisible();
 
   await page.getByRole("link", { name: "お問い合わせ", exact: true }).click();
   await expect(page).toHaveURL(/\/terms(\.html)?#contact$/);
-  await expect(page.getByRole("heading", { name: "7. お問い合わせ" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: /^\d+\. お問い合わせ$/ })).toBeInViewport();
   await page.goBack();
   await expect(titleHeading(page)).toBeVisible();
 

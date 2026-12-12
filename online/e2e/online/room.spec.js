@@ -81,15 +81,25 @@ test("2人で部屋を作って参加し、N長2短・JOKER・CPU・自作カー
 });
 
 // 2026-12-12 に見つけた不具合（確認画面に常に「自作カードなしで参加します」と出た）の回帰試験。
-test("自作カードを出すと、確認画面に出したカードが並ぶ", async ({ page }) => {
-  await createRoom(page, "確認画面");
-  await page.getByRole("button", { name: "＋ CPU を入れる" }).click();
-  await startGame(page);
-  await submitCustomCards(page, [
+// 確認画面は、ほかの人がまだ出していない間だけ出る（最後の1人が出すと、すぐ長所を選ぶ段へ進む）。
+// CPU はすぐ出し終えるので、もう1人の人間（ゲスト）が出す前のホストの画面で確かめる。
+test("自作カードを出すと、確認画面に出したカードが並ぶ", async ({ page: host, newPlayer, guard }) => {
+  await createRoom(host, "確認画面");
+  const url = await inviteUrl(host, guard);
+  const guest = await newPlayer();
+  await joinByInvite(guest, url, "確認ゲスト");
+  await expect(host.getByText("参加者（2 / 4）")).toBeVisible();
+  await startGame(host);
+  await submitCustomCards(host, [
     { kind: "strength", text: "E2E確認の自作長所" },
     { kind: "flaw", text: "E2E確認の自作短所" }
   ]);
-  await expect(page.getByText("長所：E2E確認の自作長所")).toBeVisible();
-  await expect(page.getByText("短所：E2E確認の自作短所")).toBeVisible();
-  await expect(page.getByText("自作カードなしで参加します")).toHaveCount(0);
+  await expect(host.getByText("✅ 提出しました")).toBeVisible();
+  await expect(host.getByText("長所：E2E確認の自作長所", { exact: true })).toBeVisible();
+  await expect(host.getByText("短所：E2E確認の自作短所", { exact: true })).toBeVisible();
+  await expect(host.getByText("自作カードなしで参加します")).toHaveCount(0);
+
+  // 出さなかった人の確認画面には「なし」と出る。最後の1人が出したので、両方とも長所を選ぶ段へ進む
+  await submitCustomCards(guest, null);
+  for (const p of [host, guest]) await expect(handHeading(p)).toBeVisible();
 });

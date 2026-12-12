@@ -1,7 +1,7 @@
 // 1台で遊ぶ版：ソロモード（お題に答える → 結果の画像ができる）と、ルールの説明
 import { test, expect } from "../support/test.js";
 import { LOCAL_URL } from "../support/urls.js";
-import { jokerCard, jokerInput, localTitle, openLocalTitle, usableHandCards } from "../support/local.js";
+import { clickUntil, jokerCard, jokerInput, localTitle, openLocalTitle, selectHandCard, usableHandCards } from "../support/local.js";
 
 test.use({ baseURL: LOCAL_URL });
 
@@ -32,10 +32,10 @@ test("ソロモード：N長2短・JOKER で答えを出し、2枚目の短所�
   await expect(jokerCard(page)).toHaveCount(1);
 
   // JOKER（自由に書く長所）と、選べる長所を1枚
-  await jokerCard(page).click();
+  await selectHandCard(jokerCard(page));
   await jokerInput(page).fill("E2Eソロのジョーカー");
   const extra = (await usableHandCards(page).count()) > 0 ? 1 : 0;
-  if (extra) await usableHandCards(page).first().click();
+  if (extra) await selectHandCard(usableHandCards(page).first());
   const n = 1 + extra;
   await page.getByRole("button", { name: `この${n}枚で提出する` }).click();
 
@@ -48,7 +48,8 @@ test("ソロモード：N長2短・JOKER で答えを出し、2枚目の短所�
 
   // 2枚目の短所をめくると、画像と投稿文に入る
   const beforeReveal = await img.getAttribute("src");
-  await page.getByRole("button", { name: "🃏 2つ目の短所をめくる" }).click();
+  const reveal = page.getByRole("button", { name: "🃏 2つ目の短所をめくる" });
+  await clickUntil(reveal, async () => (await reveal.count()) === 0 || (await reveal.isDisabled()) || (await img.getAttribute("src")) !== beforeReveal);
   await expect.poll(() => img.getAttribute("src")).not.toBe(beforeReveal);
   await page.getByText("投稿テキストを確認").click();
   await expect(page.getByText(/短所②：/)).toBeVisible();

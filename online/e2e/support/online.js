@@ -13,9 +13,10 @@ export async function enterName(page, name) {
   await page.getByLabel(/あなたの名前/).fill(name);
 }
 
-// ロビーに出る部屋コード（5文字）
+// ロビーに出る部屋コード（5文字）。読み上げ用に「部屋コード H 5 K P H」と1文字ずつ区切った文が隠れて付き、
+// 見た目の5文字（読み上げからは隠す）は選んでコピーできるよう、そのまま並ぶ。ここでは見た目の5文字を取る
 export function roomCodeLocator(page) {
-  return page.getByLabel("部屋コード", { exact: true });
+  return page.getByRole("paragraph").filter({ hasText: /^部屋コード / }).getByText(/^[A-HJ-NP-Z2-9]{5}$/);
 }
 
 // url：タイトルの場所（既定は baseURL の "/"。1台版の試験から呼ぶときは絶対 URL を渡す）
@@ -87,18 +88,20 @@ export const finalBanner = page => page.getByText(/👑 総合優勝：/);
 export const usableHandCards = page => page.getByRole("button", { name: /^長所/ }).filter({ hasNotText: "矛盾NG" });
 export const jokerCard = page => page.getByRole("button", { name: /^👑 JOKER/ });
 export const handHeading = page => page.getByText("あなたの手札", { exact: true });
+// JOKER の文の欄。見た目のラベルは「👑 JOKER：オリジナル長所を入力」だが、読み上げの名前は aria-label の方
+export const jokerInput = page => page.getByRole("textbox", { name: "JOKER の長所（30文字まで）" });
 
 // 長所を選んで決定する。useJoker が文字列なら JOKER をその文で出す
 export async function chooseAndSubmit(page, { useJoker } = {}) {
   await expect(handHeading(page)).toBeVisible();
   if (useJoker && await jokerCard(page).count()) {
     await jokerCard(page).click();
-    await page.getByLabel("👑 JOKER：オリジナル長所を入力").fill(useJoker);
+    await jokerInput(page).fill(useJoker);
   } else if (await usableHandCards(page).count()) {
     await usableHandCards(page).first().click();
   } else if (await jokerCard(page).count()) {
     await jokerCard(page).click();
-    await page.getByLabel("👑 JOKER：オリジナル長所を入力").fill("E2E 予備のジョーカー");
+    await jokerInput(page).fill("E2E 予備のジョーカー");
   }
   // 選べる札が1枚も無いときは0枚で出せる
   await submitButton(page).click();

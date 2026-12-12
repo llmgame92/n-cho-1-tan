@@ -1,7 +1,7 @@
 // 1台で遊ぶ版：対戦モード（1台を回して4人。人間2人＋CPU 2人・N長2短・JOKER）を最後まで
 import { test, expect } from "../support/test.js";
 import { LOCAL_URL } from "../support/urls.js";
-import { localTitle, openLocalTitle, playLocalMultiToFinal } from "../support/local.js";
+import { clickUntil, localTitle, openLocalTitle, playLocalMultiToFinal } from "../support/local.js";
 
 test.use({ baseURL: LOCAL_URL });
 
@@ -15,8 +15,11 @@ test("対戦モード：4人（人間2人・CPU 2人）、N長2短・JOKER で3�
   // プレイヤー設定：P1〜P4 の名前の欄が上から並ぶ。P2 を人間にする（ほかは既定の CPU）
   const names = page.getByRole("textbox");
   await expect(names).toHaveCount(4);
-  await page.getByRole("button", { name: "CPU", exact: true }).first().click();
-  await expect(page.getByRole("button", { name: "人間", exact: true })).toHaveCount(2);
+  // 役の切り替えボタンは、見た目は「人間」「CPU」、読み上げでは「P2 はCPU（押すと人間に切り替え）」
+  await page.getByRole("button", { name: "P2 はCPU（押すと人間に切り替え）", exact: true }).click();
+  await expect(page.getByRole("button", { name: "P2 は人間（押すとCPUに切り替え）", exact: true })).toHaveText("人間");
+  await expect(page.getByRole("button", { name: /^P\d は人間（/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^P\d はCPU（/ })).toHaveCount(2);
   await names.nth(0).fill("プレイヤー甲");
   await names.nth(1).fill("プレイヤー乙");
   await page.getByRole("button", { name: "対戦をはじめる（3回戦）" }).click();
@@ -40,8 +43,13 @@ test("対戦モード：4人（人間2人・CPU 2人）、N長2短・JOKER で3�
   for (const name of ["プレイヤー甲", "プレイヤー乙", "CPU B", "CPU C"]) {
     await expect(page.getByText(`${name} の余り手札`, { exact: false })).toBeVisible();
   }
-  await expect(page.getByText(/^(👑 )?4位$/)).toHaveCount(1);
+  // 順位は4人分。同点は同じ順位になる（例：1位・2位・2位・2位）ので、4位があるとは限らない
+  const ranks = page.getByRole("list", { name: "順位" }).getByRole("listitem");
+  await expect(ranks).toHaveCount(4);
+  await expect(ranks.first()).toContainText("👑 1位");
+  const rankNumbers = (await ranks.allInnerTexts()).map(t => Number((/(\d)位/.exec(t) || [])[1]));
+  expect(rankNumbers.every(r => r >= 1 && r <= 4)).toBe(true);
+  expect(rankNumbers).toEqual([...rankNumbers].sort((a, b) => a - b));
   await expect(page.getByRole("button", { name: "もう一度遊ぶ" })).toBeVisible();
-  await page.getByRole("button", { name: "タイトルに戻る" }).click();
-  await expect(localTitle(page)).toBeVisible();
+  await clickUntil(page.getByRole("button", { name: "タイトルに戻る" }), () => localTitle(page).isVisible());
 });
