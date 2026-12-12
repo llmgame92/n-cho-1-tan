@@ -1,4 +1,4 @@
-/* オンライン版で足した部品。見た目の土台は style.css（1台版と同じ） */
+/* オンライン版で足した部品。見た目の土台は style.css（1台版から持ってきたもの。オンライン版で使わないルールは消した） */
 .timer-pill { font-variant-numeric: tabular-nums; }
 .timer-pill.timer-urgent { background: var(--crimson); color: #fff; border-color: var(--crimson-dark); }
 .conn-bad { background: var(--crimson); color: #fff; border-color: var(--crimson-dark); }
@@ -33,7 +33,7 @@
 .deck-row input { text-transform: none; letter-spacing: normal; font-weight: 600; }
 .deck-warn { margin: 8px 0 0; color: #ffb4a8; font-weight: 800; font-size: 13px; }
 .down-list { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
-/* 画面下のバナー（PR）。高さは中身に合わせ、app.js が実際の高さを --banner-h に入れる */
+/* 画面下のバナー（PR）。高さは中身に合わせ、js/banner.js が実際の高さを --banner-h に入れる */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body.has-banner { padding-bottom: var(--banner-h, 64px); }
 body.has-banner .sticky-bar { bottom: var(--banner-h, 64px); }

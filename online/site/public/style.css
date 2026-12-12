@@ -105,24 +105,6 @@
       0% { opacity: 1; }
       100% { opacity: 0; }
     }
-    .shockwave-ring {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      width: 60px;
-      height: 60px;
-      margin: -30px 0 0 -30px;
-      border-radius: 50%;
-      border: 4px solid rgba(239, 68, 68, 0.9);
-      box-shadow: 0 0 24px rgba(239, 68, 68, 0.8);
-      pointer-events: none;
-      z-index: 76;
-      animation: shockwaveExpand 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    @keyframes shockwaveExpand {
-      0% { transform: scale(0.4); opacity: 1; }
-      100% { transform: scale(14); opacity: 0; }
-    }
 
     /* スマホIME・フォーカス完全保護 */
     input, textarea {
@@ -319,12 +301,6 @@
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(243, 220, 143, 0.12);
       margin-bottom: 14px;
     }
-    .panel-ivory {
-      background: var(--ivory);
-      color: var(--ink);
-      border: 2px solid var(--gold);
-      box-shadow: var(--shadow-card), inset 0 0 0 3px rgba(212, 175, 55, 0.18);
-    }
 
     /* スコアバー */
     .score-strip {
@@ -450,41 +426,6 @@
       letter-spacing: 0.04em;
     }
 
-    .player-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .player-badge {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      background: linear-gradient(180deg, var(--gold-light), var(--gold-dark));
-      color: #1a1405;
-      font-size: 12px;
-      font-weight: 900;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .role-btn {
-      padding: 10px 12px;
-      border-radius: var(--radius-sm);
-      border: 1.5px solid rgba(212, 175, 55, 0.45);
-      background: rgba(0, 0, 0, 0.35);
-      font-size: 12px;
-      font-weight: 800;
-      white-space: nowrap;
-      flex-shrink: 0;
-      color: var(--ivory);
-    }
-    .role-btn.human {
-      background: linear-gradient(180deg, #21426e, #152b4a);
-      border-color: #93c5fd;
-      color: #ffffff;
-    }
 
     /* ボタン */
     .btn {
@@ -516,12 +457,6 @@
       color: #1a1405;
       border-color: #fff3c4;
       box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
-    }
-    .btn.crimson {
-      background: linear-gradient(180deg, #b53233 0%, #7a1c1d 100%);
-      color: #ffffff;
-      border-color: #fca5a5;
-      box-shadow: 0 4px 14px rgba(158, 42, 43, 0.45);
     }
     .btn.navy {
       background: linear-gradient(180deg, #24426b 0%, #152842 100%);
@@ -595,17 +530,6 @@
       min-height: 116px;
       width: 100%;
     }
-    .flip-wrap.suspense {
-      z-index: 20;
-      animation: suspenseShake 0.12s linear infinite;
-    }
-    @keyframes suspenseShake {
-      0% { transform: translate(0, 0) scale(1.03) rotate(0deg); }
-      25% { transform: translate(-3px, 2px) scale(1.03) rotate(-0.8deg); }
-      50% { transform: translate(3px, -2px) scale(1.03) rotate(0.8deg); }
-      75% { transform: translate(-2px, -1px) scale(1.03) rotate(-0.5deg); }
-      100% { transform: translate(2px, 1px) scale(1.03) rotate(0.5deg); }
-    }
     .flip-inner {
       display: grid;
       position: relative;
@@ -639,9 +563,6 @@
       text-align: center;
       align-items: center;
       color: var(--gold-light);
-    }
-    .flip-wrap.suspense .flip-front {
-      box-shadow: 0 0 28px rgba(239, 68, 68, 0.9), inset 0 0 0 5px #6b1718, inset 0 0 0 7px var(--gold-light);
     }
     .flip-back {
       transform: rotateY(180deg);
@@ -895,21 +816,6 @@
       gap: 10px;
     }
 
-    /* カバー画面 */
-    .cover-box {
-      text-align: center;
-      padding: 44px 20px;
-    }
-
-    /* シェア画像 */
-    .share-img {
-      width: 100%;
-      height: auto;
-      display: block;
-      border-radius: var(--radius-sm);
-      border: 2px solid var(--gold);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-    }
 
     /* モーダル（非表示時は確実に display: none） */
     .modal-backdrop {
@@ -982,25 +888,6 @@
       margin-bottom: 4px;
     }
 
-    /* デッキ編集 */
-    .deck-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:4px 0 12px; }
-    .deck-tab { padding:10px; border-radius:var(--radius-sm); border:1.5px solid var(--ivory-border); background:#fff; color:var(--ink-sub); font-weight:800; font-size:14px; }
-    .deck-tab.active { border-color:var(--emerald); background:var(--emerald-bg); color:var(--emerald); }
-    .deck-add { display:flex; gap:8px; margin-bottom:6px; }
-    .deck-add input { flex:1; min-width:0; padding:10px 12px; border-radius:var(--radius-sm); border:1.5px solid var(--ivory-border); font-size:16px; color:var(--ink); background:#fff; }
-    .deck-add button { flex:none; padding:0 16px; border-radius:var(--radius-sm); border:1.5px solid var(--emerald); background:var(--emerald); color:#fff; font-weight:800; font-size:14px; }
-    .deck-note { font-size:12px; color:var(--ink-muted); margin:0 0 10px; line-height:1.55; }
-    .deck-note.warn { color:var(--crimson); font-weight:700; }
-    .deck-list { list-style:none; padding:0; margin:0 0 14px; border-top:1px solid var(--ivory-border); }
-    .deck-item { display:flex; align-items:center; gap:8px; padding:8px 2px; border-bottom:1px solid var(--ivory-border); font-size:13.5px; color:var(--ink); }
-    .deck-item .deck-text { flex:1; min-width:0; }
-    .deck-item.removed .deck-text { color:var(--ink-muted); text-decoration:line-through; }
-    .deck-item .deck-tag { flex:none; font-size:10.5px; font-weight:800; color:var(--emerald); border:1px solid var(--emerald); border-radius:6px; padding:1px 5px; }
-    .deck-item button { flex:none; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:800; border:1.5px solid var(--crimson); color:var(--crimson); background:#fff; }
-    .deck-item.removed button { border-color:var(--emerald); color:var(--emerald); }
-    .deck-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .deck-actions .btn { color:var(--ink-sub); background:#fff; border-color:var(--ivory-border); box-shadow:none; }
-    .deck-actions .btn.primary { color:#1a1405; background:linear-gradient(180deg,#f0d27a 0%,#c89b2b 100%); border-color:#c89b2b; }
 
     /* トースト */
     .toast {
