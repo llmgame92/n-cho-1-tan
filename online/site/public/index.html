@@ -14,10 +14,10 @@
   <div id="fx-flash" class="fx-flash"></div>
   <header id="topbar" class="topbar"></header>
   <main id="app" class="container"></main>
-  <div id="sticky-bar" class="sticky-bar" style="display:none;"></div>
+  <div id="sticky-bar" class="sticky-bar" hidden></div>
   <div id="toast" class="toast"></div>
 
-  <div id="rule-modal" class="modal-backdrop" onclick="if(event.target===this) closeRuleModal()">
+  <div id="rule-modal" class="modal-backdrop">
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
       <h3 id="rule-modal-title">◆ N長1短 online の遊び方</h3>
       <div class="rule-section-title">基本ルール</div>
@@ -40,16 +40,15 @@
       </ul>
       <div class="creator-callout">
         <div class="creator-callout-title">◆ 原案・発案者について</div>
-        『N長1短ゲーム』は、YouTubeチャンネル『どんじゃす』の <a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">#16「たむらさんが作ってきたカードゲームが面白すぎる」</a> でたむらかえさんが発案されたゲームです。<br>
+        『N長1短ゲーム』は、YouTubeチャンネル『どんじゃす』の <a class="link-inherit" href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer">#16「たむらさんが作ってきたカードゲームが面白すぎる」</a> でたむらかえさんが発案されたゲームです。<br>
         このページは一視聴者が作った<strong>非公式のファンメイド版</strong>で、どんじゃすのお二人・番組とは関係がありません。<br>
         権利者の方からお申し出があれば、すぐに公開を停止します。<br>
-        <span style="opacity:.8">バージョン：<span class="app-version"></span></span>
+        <span class="version-line">バージョン：<span class="app-version"></span></span>
       </div>
-      <button type="button" class="btn primary block" onclick="closeRuleModal()">閉じる</button>
+      <button type="button" class="btn primary block" data-action="close-rules">閉じる</button>
     </div>
   </div>
 
-  <script src="fx.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

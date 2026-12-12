@@ -1,11 +1,11 @@
 // N長1短 online の画面: タイトル・つながらないとき・マッチング待ちの画面。
 
-import { IS_OFFICIAL, OFFICIAL_HOST, OFFICIAL_URL, OFFLINE_URL, SELFHOST_URL, TERMS_URL } from "../config.js";
+import { CREDIT_URL, IS_OFFICIAL, OFFICIAL_HOST, OFFICIAL_URL, OFFLINE_URL, SELFHOST_URL, TERMS_URL } from "../config.js";
 import { S } from "../state.js";
 import { esc } from "../util.js";
 
 function creditLine() {
-  return '<p class="hero-sub" style="font-size:12px;opacity:.85;margin-top:6px"><span class="app-version"></span>｜非公式ファンメイド版｜原案：たむらかえさん（<a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">どんじゃす #16</a>）</p>';
+  return '<p class="hero-sub credit-line"><span class="app-version"></span>｜非公式ファンメイド版｜原案：たむらかえさん（<a class="link-inherit" href="' + CREDIT_URL + '" target="_blank" rel="noopener noreferrer">どんじゃす #16</a>）</p>';
 }
 
 export function viewTitle() {
@@ -15,8 +15,8 @@ export function viewTitle() {
       '<h1 class="hero-title">N長1短 online</h1>' +
       '<p class="hero-sub">それぞれのスマホ・PCから同時に参加。<br>強烈な「短所」を、手札の「長所」で「これなら許せる」に変えた人の勝ち。</p>' +
       creditLine() +
-      '<div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">' +
-        '<button type="button" class="btn subtle" onclick="openRuleModal()">📖 ルール説明</button>' +
+      '<div class="btn-row">' +
+        '<button type="button" class="btn subtle" data-action="open-rules">📖 ルール説明</button>' +
         '<a class="btn subtle" href="' + OFFLINE_URL + '">📱 1台で遊ぶ版はこちら</a>' +
         '<a class="btn subtle" href="' + SELFHOST_URL + '">🛠 自分でホストする</a>' +
       '</div>' +
@@ -27,23 +27,23 @@ export function viewTitle() {
     '<div class="panel">' +
       '<div class="setting-group">' +
         '<label class="setting-label" for="name-input">あなたの名前（12文字まで・ほかの人に表示されます）</label>' +
-        '<input id="name-input" type="text" maxlength="12" autocomplete="nickname" value="' + esc(S.name) + '" oninput="S.name=this.value" placeholder="例：たろう" />' +
+        '<input id="name-input" type="text" maxlength="12" autocomplete="nickname" value="' + esc(S.name) + '" data-bind="name" placeholder="例：たろう" />' +
       '</div>' +
     '</div>' +
 
     '<div class="panel">' +
       '<div class="setting-label">🎲 ランダムマッチ</div>' +
-      '<p class="muted" style="margin:0 0 10px;">いま待っている人と自動で組みます。20秒で誰も来なければ CPU を入れて始まります。</p>' +
-      '<button type="button" class="btn primary block" onclick="startMatch()">ランダムマッチを始める</button>' +
+      '<p class="muted mb-10">いま待っている人と自動で組みます。20秒で誰も来なければ CPU を入れて始まります。</p>' +
+      '<button type="button" class="btn primary block" data-action="start-match">ランダムマッチを始める</button>' +
     '</div>' +
 
     '<div class="panel">' +
       '<div class="setting-label">🏠 部屋を立てて友だちと遊ぶ（2〜4人）</div>' +
-      '<p class="muted" style="margin:0 0 10px;">部屋コードか招待 URL を送って入ってもらいます。足りない席は CPU で埋められます。</p>' +
-      '<button type="button" class="btn primary block" onclick="createRoom()">部屋を作る</button>' +
+      '<p class="muted mb-10">部屋コードか招待 URL を送って入ってもらいます。足りない席は CPU で埋められます。</p>' +
+      '<button type="button" class="btn primary block" data-action="create-room">部屋を作る</button>' +
       '<div class="join-row">' +
-        '<input id="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="' + esc(S.joinCode) + '" oninput="S.joinCode=this.value" placeholder="部屋コード（5文字）" />' +
-        '<button type="button" class="btn" onclick="joinRoom()">部屋に入る</button>' +
+        '<input id="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="' + esc(S.joinCode) + '" data-bind="joinCode" data-enter="join-room" placeholder="部屋コード（5文字）" />' +
+        '<button type="button" class="btn" data-action="join-room">部屋に入る</button>' +
       '</div>' +
     '</div>' +
     footerHtml()
@@ -72,15 +72,15 @@ export function viewDown() {
   return (
     '<div class="hero">' +
       '<div class="hero-emblem">◆ ONLINE UNAVAILABLE ◆</div>' +
-      '<h2 class="hero-title" style="font-size:24px; line-height:1.35;">オンライン対戦が<br>いま使えません</h2>' +
+      '<h2 class="hero-title hero-title--xs">オンライン対戦が<br>いま使えません</h2>' +
       (limited
         ? '<p class="hero-sub">今日遊べる回数の上限（無料のサーバー枠）に達しました。<br>上限は毎日 <strong>午前9時（日本時間）</strong>に戻ります（' + resetHint() + '）。</p>'
         : '<p class="hero-sub">サーバーにつながりません。無料のサーバー枠の上限か、一時的な障害の可能性があります。<br>少し時間をおいてお試しください。</p>') +
-      '<button type="button" class="btn subtle" onclick="retryOnline()">🔄 もう一度つないでみる</button>' +
+      '<button type="button" class="btn subtle" data-action="retry-online">🔄 もう一度つないでみる</button>' +
     '</div>' +
     '<div class="panel">' +
       '<div class="setting-label">📱 いますぐ遊ぶなら：1台で遊ぶ版</div>' +
-      '<p class="muted" style="margin:0 0 10px;">サーバーを使わないので、上限に関係なく遊べます。</p>' +
+      '<p class="muted mb-10">サーバーを使わないので、上限に関係なく遊べます。</p>' +
       '<ul class="down-list">' +
         '<li><strong>ソロモード</strong>：1人でお題に答えて、結果を画像で SNS にシェア</li>' +
         '<li><strong>対戦モード</strong>：1台のスマホを回して 2〜4人で対戦（CPU も入れられます）</li>' +
@@ -89,24 +89,25 @@ export function viewDown() {
     '</div>' +
     '<div class="panel">' +
       '<div class="setting-label">🛠 オンラインで遊びたいなら：自分でサーバーを立てる</div>' +
-      '<p class="muted" style="margin:0 0 10px;">家の PC で立てれば同じ Wi-Fi の人と、自分の Cloudflare（無料）に置けばどこからでも、上限を気にせず遊べます。</p>' +
+      '<p class="muted mb-10">家の PC で立てれば同じ Wi-Fi の人と、自分の Cloudflare（無料）に置けばどこからでも、上限を気にせず遊べます。</p>' +
       '<a class="btn block" href="' + SELFHOST_URL + '">自分でホストする方法を見る</a>' +
     '</div>' +
-    '<div style="text-align:center;"><button type="button" class="btn subtle" onclick="backToTitle()">タイトルへ戻る</button></div>'
+    '<div class="center"><button type="button" class="btn subtle" data-action="back-to-title">タイトルへ戻る</button></div>'
   );
 }
 
 export function viewQueue() {
   const q = S.queue || { waiting: 1, startAt: Date.now() };
   const sec = Math.max(0, Math.ceil((q.startAt - (Date.now() + S.offset)) / 1000));
+  const waiting = Number(q.waiting) || 1;
   return (
     '<div class="hero">' +
       '<div class="hero-emblem">◆ MATCHING ◆</div>' +
-      '<h2 class="hero-title" style="font-size:30px;">対戦相手を探しています</h2>' +
+      '<h2 class="hero-title hero-title--l">対戦相手を探しています</h2>' +
       '<div class="queue-dots"><span></span><span></span><span></span></div>' +
-      '<p class="hero-sub">待っている人：<strong>' + q.waiting + '人</strong>（4人そろうとすぐ始まります）<br>' +
-        'あと <strong id="queue-countdown">' + sec + '</strong> 秒で始まります（' + (q.waiting >= 2 ? '集まった人数＋CPU' : 'CPU を加えて') + '）</p>' +
-      '<button type="button" class="btn" onclick="backToTitle()">やめる</button>' +
+      '<p class="hero-sub">待っている人：<strong>' + waiting + '人</strong>（4人そろうとすぐ始まります）<br>' +
+        'あと <strong id="queue-countdown">' + sec + '</strong> 秒で始まります（' + (waiting >= 2 ? '集まった人数＋CPU' : 'CPU を加えて') + '）</p>' +
+      '<button type="button" class="btn" data-action="back-to-title">やめる</button>' +
     '</div>'
   );
 }

@@ -59,3 +59,51 @@ body.has-banner .toast { bottom: calc(var(--banner-h, 64px) + 84px); }
 .site-footer { text-align: center; font-size: 12px; line-height: 1.9; color: rgba(250,246,236,0.7); margin: 6px 0 18px; }
 .site-footer a { color: var(--gold-light); }
 @media (max-width: 360px) { .pr-cta { display: none; } .pr-link { padding-left: 10px; } .pr-tag { font-size: 8px; } .pr-text strong { font-size: 12px; } .pr-text small { font-size: 10px; } }
+/* ---- 以前 HTML の style 属性に書いていたもの（CSP の style-src 'self' に合わせてクラスへ移した。見た目は同じ） ---- */
+.m-0 { margin: 0; }
+.mt-6 { margin: 6px 0 0; }
+.mt-8 { margin: 8px 0 0; }
+.mt-10 { margin: 10px 0 0; }
+.mb-6 { margin: 0 0 6px; }
+.mb-10 { margin: 0 0 10px; }
+.center { text-align: center; }
+.chip-list.center { justify-content: center; }
+.self-center { align-self: center; }
+.gold-text { color: var(--gold-light); }
+.link-inherit { color: inherit; text-decoration: underline; }
+.version-line { opacity: 0.8; }
+.btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.credit-line { font-size: 12px; opacity: 0.85; margin-top: 6px; }
+.hero-room { padding-bottom: 6px; }
+.hero-custom, .hero-doc { padding-bottom: 4px; }
+.room-hint { margin-bottom: 10px; }
+.hero-title--l { font-size: 30px; }
+.hero-title--m { font-size: 28px; }
+.hero-title--s { font-size: 26px; }
+.hero-title--xs { font-size: 24px; line-height: 1.35; }
+.done-title { font-weight: 900; color: var(--gold-light); margin-bottom: 8px; }
+.wait-note { margin: 10px 0 6px; }
+.panel-bar { padding: 12px 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.joker-panel { border-color: var(--gold); background: rgba(36,21,56,0.86); }
+.joker-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.sticky-submit { flex: 1; max-width: 340px; }
+.flip-front-title { font-size: 11px; font-weight: 900; letter-spacing: 0.12em; }
+.flip-front-sub { font-size: 12px; margin-top: 4px; opacity: 0.85; }
+.pres-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; gap: 6px; }
+.pres-name { font-size: 15px; }
+.timeout-note { display: block; margin-top: 6px; }
+.tally-title { margin: 0 0 14px; font-size: 18px; color: var(--gold-light); }
+.tally-row { margin-bottom: 13px; border-radius: 10px; }
+.tally-row.win { padding: 10px 12px; background: rgba(212,175,55,0.16); border: 1.5px solid var(--gold); }
+.tally-head { display: flex; justify-content: space-between; font-size: 14px; }
+.tally-votes { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(212,175,55,0.3); }
+.brass-final { font-size: 21px; padding: 18px; }
+.rank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 9px; }
+.pres-card.rank-card { text-align: center; padding: 12px; gap: 4px; }
+.rank-pos { font-weight: 800; }
+.rank-name { font-weight: 900; font-size: 15px; }
+.rank-score { font-size: 22px; font-weight: 900; color: var(--emerald); }
+.leftover-title { margin: 0 0 4px; font-size: 17px; color: var(--gold-light); }
+.pres-grid.flush { margin-bottom: 0; }
+.pres-card.leftover-card { padding: 13px; }
+.leftover-name { font-weight: 900; margin-bottom: 7px; }

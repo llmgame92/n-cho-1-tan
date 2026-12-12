@@ -38,9 +38,9 @@ export function renderBanner() {
       '<span class="pr-text"><strong>こんなゲーム、AI で作りたい人へ</strong><small>YouTube「LLM実験ノート」で AI を試そう</small></span>' +
       '<span class="pr-cta">見る ▶</span>' +
     '</a>' +
-    '<button type="button" class="pr-close" aria-label="このお知らせを閉じる" onclick="closeBanner()">×</button>';
+    '<button type="button" class="pr-close" aria-label="このお知らせを閉じる" data-action="close-banner">×</button>';
   document.body.appendChild(el);
-  // 端末ごとに文字の幅が違うので、実際の高さを測って下の決定ボタンなどをその上に置く
+  // 端末ごとに文字の幅が違うので、実際の高さを測って下の決定ボタンなどをその上に置く（CSSOM なので CSP の style-src に触れない）
   const fit = () => { if (el.isConnected) document.body.style.setProperty("--banner-h", el.offsetHeight + "px"); };
   fit();
   if (window.ResizeObserver) new ResizeObserver(fit).observe(el);

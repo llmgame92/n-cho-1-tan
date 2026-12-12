@@ -1,4 +1,5 @@
-// N長1短 online の画面: 小道具（HTML エスケープ esc()・トースト・コピー）。画面に出す文字は必ず esc() を通してから HTML に入れる。
+// N長1短 online の画面: 小道具（HTML エスケープ esc()・トースト・コピー）。
+// 画面に出す文字は必ず esc() を通してから HTML に入れる。このファイルは読み込んだだけでは DOM に触れない（node:test から esc() を読むため）。
 
 export function esc(s) {
   return String(s == null ? "" : s)
@@ -15,6 +16,7 @@ export function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
+
 export function copyText(text, msg) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => showToast(text));

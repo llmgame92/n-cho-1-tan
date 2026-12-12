@@ -1,26 +1,42 @@
-// N長1短 online の画面: 部屋の中での操作（ボタンから呼ばれ、サーバーへ1つのメッセージを送る）。
+// N長1短 online の画面: 部屋の中での操作。ボタンから呼ばれ、サーバーへ1つのメッセージを送るか、入力中の状態を変える。
+// 呼び出し元は events.js（data-action の委譲）。値はここで決まった形に直してから送る。
 
-import { S } from "./state.js";
+import { S, me } from "./state.js";
 import { copyText, showToast } from "./util.js";
-import { send } from "./net.js";
+import { SFX } from "./sfx.js";
+import { FX } from "./fx.js";
+import * as net from "./net.js";
 import { render } from "./render.js";
 
-// ---------------------------------------------------------------------------
-// 操作
-// ---------------------------------------------------------------------------
-export function me() { return S.view && S.view.players.find(p => p.id === S.view.youId); }
-export function isHost() { return S.view && S.view.hostId === S.view.youId; }
+function send(obj) {
+  if (net.send(obj)) return true;
+  showToast("接続が切れています。再接続中…");
+  return false;
+}
 
-export function setSetting(key, value) { SFX.select(); send({ type: "settings", [key]: value }); }
+// サーバーが作った参加者 ID（p / c と英数字）だけを通す
+function validPid(pid) {
+  return typeof pid === "string" && /^[pc][a-z0-9]{1,16}$/.test(pid) && !!S.view && S.view.players.some(p => p.id === pid);
+}
+
+export function setSetting(key, raw) {
+  let value;
+  if (key === "rule" && (raw === "normal" || raw === "blackjack")) value = raw;
+  else if (key === "joker" && (raw === "true" || raw === "false")) value = raw === "true";
+  else if (key === "selectSec" && [60, 90, 120].includes(Number(raw))) value = Number(raw);
+  else return;
+  SFX.select();
+  send({ type: "settings", [key]: value });
+}
 export function loadDeck() {
-  const raw = ((document.getElementById("deck-input") || {}).value || "").trim();
+  const raw = String(S.deckInput || "").trim();
   if (!raw) { SFX.buzzer(); showToast("共有デッキの URL かコードを貼り付けてください"); return; }
   SFX.submit();
-  if (send({ type: "deck", code: raw })) { S.deckInput = ""; }
+  if (send({ type: "deck", code: raw })) S.deckInput = "";
 }
 export function resetDeck() { SFX.deselect(); send({ type: "deck", code: "" }); }
 export function addCpu() { SFX.select(); send({ type: "addCpu" }); }
-export function kick(pid) { SFX.deselect(); send({ type: "kick", pid }); }
+export function kick(pid) { if (!validPid(pid)) return; SFX.deselect(); send({ type: "kick", pid }); }
 export function startGame() { SFX.submit(); send({ type: "start" }); }
 
 function inviteUrl() { return location.origin + location.pathname + "?r=" + S.code; }
@@ -32,8 +48,14 @@ export function copyInvite() {
   }
   copyText(url, "招待 URL をコピーしました");
 }
+export function copyCode() { copyText(S.code || "", "部屋コードをコピーしました"); }
 
-export function setCustomKind(i, kind) { S.custom[i].kind = kind; SFX.select(); render(); }
+export function setCustomKind(i, kind) {
+  if (!S.custom[i] || (kind !== "strength" && kind !== "flaw")) return;
+  S.custom[i].kind = kind;
+  SFX.select();
+  render();
+}
 export function submitCustom(skip) {
   const cards = skip ? [] : S.custom.filter(c => c.text.trim()).map(c => ({ kind: c.kind, text: c.text.trim() }));
   SFX.submit();
@@ -56,6 +78,7 @@ export function toggleCard(i) {
   render();
 }
 
+// JOKER の文の例。サーバーの CPU も同じ一覧を使う（core/src/data.js の JOKER_IDEAS。統合後は shared/ から写す）
 const JOKER_IDEAS = [
   "短所すら愛嬌に見える圧倒的な人柄", "どんな失敗も笑いに変える天性の明るさ",
   "困った時に必ず一番に駆けつけて助けてくれる", "一緒にいるだけで不思議と毎日が楽しくなる",
@@ -69,6 +92,7 @@ export function summonJoker() {
 
 export function submitSelection() {
   const v = S.view;
+  if (!v || !v.you) return;
   const usable = v.you.hand.filter(c => !c.contra).length;
   if (usable > 0 && S.sel.length === 0) { SFX.buzzer(); showToast("長所カードを1枚以上選んでください"); return; }
   if (S.sel.some(i => v.you.hand[i] && v.you.hand[i].j) && !S.jokerText.trim()) { SFX.buzzer(); showToast("JOKER の長所を入力してください"); return; }
@@ -76,5 +100,11 @@ export function submitSelection() {
   send({ type: "select", indices: S.sel.slice(), jokerText: S.jokerText });
 }
 
-export function vote(pid) { SFX.vote(); send({ type: "vote", target: pid }); }
+export function vote(pid) { if (!validPid(pid)) return; SFX.vote(); send({ type: "vote", target: pid }); }
 export function ready() { SFX.select(); send({ type: "ready" }); }
+
+export function toggleSound() {
+  SFX.enabled = !SFX.enabled;
+  if (SFX.enabled) SFX.select();
+  render();
+}

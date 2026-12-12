@@ -16,9 +16,9 @@
     </div>
   </header>
   <main class="container guide">
-    <div class="hero" style="padding-bottom:4px;">
+    <div class="hero hero-doc">
       <div class="hero-emblem">◆ SELF HOSTING ◆</div>
-      <h1 class="hero-title" style="font-size:28px;">自分でホストする方法</h1>
+      <h1 class="hero-title hero-title--m">自分でホストする方法</h1>
       <p class="hero-sub">公開版が混み合って遊べないときや、仲間内だけで遊びたいときに。<br>サーバーを自分で立てれば、上限を気にせず遊べます。</p>
     </div>
 
@@ -28,7 +28,7 @@
         <li><strong>A. 家の PC で立てる</strong><span class="tag">アカウント不要</span><br>同じ Wi-Fi にいる人と遊べます。PC を起動している間だけ使えます。</li>
         <li><strong>B. 自分の Cloudflare に置く</strong><span class="tag">無料</span><br>どこからでも遊べる自分専用の URL ができます。無料枠は自分の分だけ使えます。</li>
       </ul>
-      <p style="margin:0;">どちらも、すぐ遊ぶだけなら<a href="https://n-cho-1-tan.pages.dev/">1台で遊ぶ版</a>（サーバー不要）もあります。</p>
+      <p class="m-0">どちらも、すぐ遊ぶだけなら<a href="https://n-cho-1-tan.pages.dev/">1台で遊ぶ版</a>（サーバー不要）もあります。</p>
     </div>
 
     <div class="panel">
@@ -36,7 +36,7 @@
       <ol>
         <li><a href="https://nodejs.org/ja" target="_blank" rel="noopener noreferrer">Node.js</a>（20 以上）を入れます。</li>
         <li>コード一式をダウンロードして展開します。<br>
-          <a class="btn primary" style="margin-top:6px;" href="download/n-cho-1-tan-online-v0.0.1.zip" download>⬇ n-cho-1-tan-online-v0.0.1.zip</a></li>
+          <a class="btn primary mt-6" href="download/n-cho-1-tan-online-v0.0.1.zip" download>⬇ n-cho-1-tan-online-v0.0.1.zip</a></li>
         <li>ターミナル（Mac）かコマンドプロンプト（Windows）を開き、展開したフォルダへ移動して、1回だけ次を実行します。
           <pre><code>npm install</code></pre></li>
       </ol>
@@ -55,7 +55,7 @@
         <li>あとはいつもどおり「部屋を作る」→ 部屋コードを伝えて入ってもらいます。</li>
         <li>終わったら、ターミナルで <code>Ctrl + C</code> を押すと止まります。</li>
       </ol>
-      <p class="muted" style="margin:0;">つながらないときは、PC のファイアウォールで 8787 番ポートへの接続が許可されているか確かめてください。</p>
+      <p class="muted m-0">つながらないときは、PC のファイアウォールで 8787 番ポートへの接続が許可されているか確かめてください。</p>
     </div>
 
     <div class="panel">
@@ -90,9 +90,9 @@ npm run deploy:core</code></pre></li>
         <li>権利者の方からお申し出があった場合は、公開を止めてください。</li>
         <li>配布しているコードは<strong>無保証</strong>です。立てたサーバーの運営・データの扱い・費用は、立てた人の責任になります（<a href="terms.html">免責事項</a>）。</li>
       </ul>
-      <p class="muted" style="margin:0;">バージョン：v0.0.1</p>
+      <p class="muted m-0">バージョン：<span class="app-version"></span></p>
     </div>
   </main>
-  <script src="doc.js"></script>
+  <script type="module" src="js/doc.js"></script>
 </body>
 </html>
