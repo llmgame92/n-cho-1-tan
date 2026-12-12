@@ -817,34 +817,26 @@
     }
 
 
-    /* モーダル（非表示時は確実に display: none） */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 90;
-      background: rgba(0, 0, 0, 0.74);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .modal-backdrop.open {
-      display: flex;
-    }
+    /* ルール説明（<dialog>。showModal() で開き、閉じているあいだはブラウザが display: none にする） */
     .modal-box {
       background: var(--ivory);
       color: var(--ink);
       border: 2.5px solid var(--gold);
       border-radius: var(--radius);
+      width: calc(100% - 32px);
       max-width: 580px;
-      width: 100%;
+      max-height: 85vh;
       max-height: 85dvh;
       overflow-y: auto;
+      overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
       padding: 22px 20px;
       box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
     }
-    .modal-box h3 {
+    .modal-box::backdrop {
+      background: rgba(0, 0, 0, 0.74);
+    }
+    .modal-box h2 {
       margin: 0 0 12px;
       font-size: 19px;
       font-weight: 900;
@@ -881,6 +873,7 @@
       color: var(--ink-sub);
     }
     .creator-callout-title {
+      margin: 0 0 4px;
       font-size: 11px;
       font-weight: 900;
       letter-spacing: 0.1em;

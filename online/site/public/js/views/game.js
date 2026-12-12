@@ -2,15 +2,16 @@
 
 import { S, isHost, me, winnersOf } from "../state.js";
 import { esc } from "../util.js";
-import { byTag, chipHtml, flawsHtml, positionBanner, presCard, scoreStrip, timerHtml } from "./parts.js";
+import { byTag, chipHtml, flawsHtml, positionBanner, presCard, scoreStrip, screenH1, timerHtml } from "./parts.js";
 
 export function viewSelect(v) {
   const p = me();
   const rem = Number(v.maxRounds) - Number(v.round) + 1;
   const flag = q => q.submitted ? '<span class="ok-mark">✓</span>' : '<span class="muted">考え中</span>';
+  const h1 = screenH1("第" + Number(v.round) + "回戦：長所を選ぶ");
   if (p && p.submitted) {
     return (
-      positionBanner(v.position) + scoreStrip(v, flag) + flawsHtml(v) +
+      h1 + positionBanner(v.position) + scoreStrip(v, flag) + flawsHtml(v) +
       '<div class="panel center">' +
         '<div class="done-title">✅ 提出しました</div>' +
         '<div class="chip-list center">' + (p.selected || []).map(chipHtml).join("") + '</div>' +
@@ -20,7 +21,7 @@ export function viewSelect(v) {
   }
   const hasJoker = S.sel.some(i => v.you.hand[i] && v.you.hand[i].j);
   return (
-    positionBanner(v.position) + scoreStrip(v, flag) + flawsHtml(v) +
+    h1 + positionBanner(v.position) + scoreStrip(v, flag) + flawsHtml(v) +
     '<div class="panel panel-bar">' +
       '<div><strong>あなたの手札</strong> <span class="muted">（残り' + rem + '回戦で配分）</span></div>' +
       timerHtml(v.deadline) +
@@ -30,7 +31,9 @@ export function viewSelect(v) {
         const order = S.sel.indexOf(i);
         const sel = order >= 0;
         return (
-          '<button type="button" class="card-btn ' + (c.j ? 'joker ' : '') + (sel ? 'selected ' : '') + (c.contra ? 'blocked' : '') + '" data-action="toggle-card" data-index="' + i + '">' +
+          // 矛盾NG のカードは aria-disabled（押すと選べない理由を出すため、disabled にはしない）
+          '<button type="button" class="card-btn ' + (c.j ? 'joker ' : '') + (sel ? 'selected ' : '') + (c.contra ? 'blocked' : '') + '"' +
+            (c.contra ? ' aria-disabled="true"' : ' aria-pressed="' + sel + '"') + ' data-action="toggle-card" data-index="' + i + '">' +
             '<div class="card-top"><span>' + (c.j ? '👑 JOKER' : '長所') + '</span>' + (sel ? '<span class="order-badge">' + (order + 1) + '</span>' : '') + '</div>' +
             '<div class="card-text">' + (c.j ? '自由入力の切り札' : esc(c.t)) + '</div>' +
             byTag(c.by) +
@@ -56,7 +59,7 @@ export function viewVote(v) {
   const voted = p && p.voted;
   const flag = q => q.voted ? '<span class="ok-mark">投票済</span>' : '<span class="muted">投票中</span>';
   return (
-    positionBanner(v.position) + scoreStrip(v, flag) + flawsHtml(v) +
+    screenH1("第" + Number(v.round) + "回戦：投票") + positionBanner(v.position) + scoreStrip(v, flag) + flawsHtml(v) +
     '<div class="panel panel-bar">' +
       '<span>' + (voted ? '✅ 投票しました。ほかの人を待っています' : '一番「これなら許せる」と思う回答に1票（自分にも入れられます）') + '</span>' +
       timerHtml(v.deadline) +
@@ -80,7 +83,7 @@ export function viewTally(v) {
   const name = id => { const p = v.players.find(q => q.id === id); return p ? p.name : "?"; };
   const p = me();
   return (
-    positionBanner(v.position) + flawsHtml(v) +
+    screenH1("第" + Number(v.round) + "回戦：開票結果") + positionBanner(v.position) + flawsHtml(v) +
     '<div class="brass-banner">' + esc(t.summary) + '</div>' +
     '<div class="panel">' +
       '<h2 class="tally-title">◆ 開票結果（全' + cast + '票）</h2>' +
@@ -129,7 +132,7 @@ export function viewFinal(v) {
   const host = isHost();
   const text = shareText(v);
   return (
-    positionBanner(v.position) +
+    screenH1("最終結果") + positionBanner(v.position) +
     '<div class="brass-banner brass-final">👑 総合優勝：' + esc(winners) + ' 👑</div>' +
     '<div class="panel">' +
       '<div class="rank-grid">' +
@@ -143,7 +146,7 @@ export function viewFinal(v) {
       '</div>' +
     '</div>' +
     '<div class="panel">' +
-      '<h3 class="leftover-title">◆ 余った手札で誕生した謎の人物像</h3>' +
+      '<h2 class="leftover-title">◆ 余った手札で誕生した謎の人物像</h2>' +
       '<div class="pres-grid flush">' +
         v.players.map(p => (
           '<div class="pres-card leftover-card">' +

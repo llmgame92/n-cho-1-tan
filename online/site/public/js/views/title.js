@@ -12,11 +12,11 @@ export function viewTitle() {
   return (
     '<div class="hero">' +
       '<div class="hero-emblem">◆ ONLINE TABLETOP CARD GAME ◆</div>' +
-      '<h1 class="hero-title">N長1短 online</h1>' +
+      '<h1 class="hero-title" tabindex="-1">N長1短 online</h1>' +
       '<p class="hero-sub">それぞれのスマホ・PCから同時に参加。<br>強烈な「短所」を、手札の「長所」で「これなら許せる」に変えた人の勝ち。</p>' +
       creditLine() +
       '<div class="btn-row">' +
-        '<button type="button" class="btn subtle" data-action="open-rules">📖 ルール説明</button>' +
+        '<button type="button" class="btn subtle" data-action="open-rules" data-key="rules-title">📖 ルール説明</button>' +
         '<a class="btn subtle" href="' + OFFLINE_URL + '">📱 1台で遊ぶ版はこちら</a>' +
         '<a class="btn subtle" href="' + SELFHOST_URL + '">🛠 自分でホストする</a>' +
       '</div>' +
@@ -76,7 +76,7 @@ export function viewDown() {
   return (
     '<div class="hero">' +
       '<div class="hero-emblem">◆ ONLINE UNAVAILABLE ◆</div>' +
-      '<h2 class="hero-title hero-title--xs">オンライン対戦が<br>いま使えません</h2>' +
+      '<h1 class="hero-title hero-title--xs" tabindex="-1">オンライン対戦が<br>いま使えません</h1>' +
       (limited
         ? '<p class="hero-sub">今日遊べる回数の上限（無料のサーバー枠）に達しました。<br>上限は毎日 <strong>午前9時（日本時間）</strong>に戻ります（' + resetHint() + '）。</p>'
         : '<p class="hero-sub">サーバーにつながりません。無料のサーバー枠の上限か、一時的な障害の可能性があります。<br>少し時間をおいてお試しください。</p>') +
@@ -107,8 +107,8 @@ export function viewQueue() {
   return (
     '<div class="hero">' +
       '<div class="hero-emblem">◆ MATCHING ◆</div>' +
-      '<h2 class="hero-title hero-title--l">対戦相手を探しています</h2>' +
-      '<div class="queue-dots"><span></span><span></span><span></span></div>' +
+      '<h1 class="hero-title hero-title--l" tabindex="-1">対戦相手を探しています</h1>' +
+      '<div class="queue-dots" aria-hidden="true"><span></span><span></span><span></span></div>' +
       '<p class="hero-sub">待っている人：<strong>' + waiting + '人</strong>（4人そろうとすぐ始まります）<br>' +
         'あと <strong id="queue-countdown">' + sec + '</strong> 秒で始まります（' + (waiting >= 2 ? '集まった人数＋CPU' : 'CPU を加えて') + '）</p>' +
       '<button type="button" class="btn" data-action="back-to-title">やめる</button>' +

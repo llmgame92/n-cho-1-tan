@@ -9,7 +9,7 @@ import { viewFinal, viewSelect, viewTally, viewVote } from "./game.js";
 export function viewRoom() {
   const v = S.view;
   if (!v) {
-    return '<div class="hero"><div class="hero-emblem">◆ CONNECTING ◆</div><h2 class="hero-title hero-title--m">部屋に接続しています…</h2>' +
+    return '<div class="hero"><div class="hero-emblem">◆ CONNECTING ◆</div><h1 class="hero-title hero-title--m" tabindex="-1">部屋に接続しています…</h1>' +
       '<button type="button" class="btn" data-action="back-to-title">タイトルへ</button></div>';
   }
   switch (v.status) {
@@ -28,8 +28,10 @@ function viewLobby(v) {
   const s = v.settings;
   return (
     '<div class="hero hero-room">' +
+      '<h1 class="sr-only" tabindex="-1">部屋のロビー</h1>' +
       '<div class="hero-emblem">◆ ROOM ◆</div>' +
-      '<div class="room-code" aria-label="部屋コード">' + esc(v.code) + '</div>' +
+      // 読み上げでは1文字ずつ区切って読む（見た目のコードは選んでコピーできるよう、そのまま出す）
+      '<p class="room-code"><span class="sr-only">部屋コード ' + esc(Array.from(String(v.code)).join(" ")) + '</span><span aria-hidden="true">' + esc(v.code) + '</span></p>' +
       '<p class="hero-sub room-hint">このコードか招待 URL を友だちに送ってください</p>' +
       '<div class="btn-row">' +
         '<button type="button" class="btn primary" data-action="copy-invite">🔗 招待 URL を送る</button>' +
@@ -103,7 +105,7 @@ function viewCustom(v) {
   return (
     '<div class="hero hero-custom">' +
       '<div class="hero-emblem">◆ CUSTOM CARDS ◆</div>' +
-      '<h2 class="hero-title hero-title--m">自作カードを入れよう</h2>' +
+      '<h1 class="hero-title hero-title--m" tabindex="-1">自作カードを入れよう</h1>' +
       '<p class="hero-sub">3枚まで。<strong>長所</strong>は誰かの手札に、<strong>短所</strong>はこの対戦のお題に必ず出ます。</p>' +
       timerHtml(v.deadline, "締め切りまで") +
     '</div>' +
@@ -118,11 +120,11 @@ function viewCustom(v) {
       : '<div class="panel">' +
           S.custom.map((c, i) => (
             '<div class="custom-row">' +
-              '<div class="seg-grid custom-kind">' +
-                '<button type="button" class="seg-btn ' + (c.kind === "strength" ? "active" : "") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="strength">長所</button>' +
-                '<button type="button" class="seg-btn ' + (c.kind === "flaw" ? "active" : "") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="flaw">短所</button>' +
+              '<div class="seg-grid custom-kind" role="group" aria-label="' + (i + 1) + '枚目の種類">' +
+                '<button type="button" class="seg-btn ' + (c.kind === "strength" ? "active" : "") + '" aria-pressed="' + (c.kind === "strength") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="strength">長所</button>' +
+                '<button type="button" class="seg-btn ' + (c.kind === "flaw" ? "active" : "") + '" aria-pressed="' + (c.kind === "flaw") + '" data-action="set-custom-kind" data-index="' + i + '" data-kind="flaw">短所</button>' +
               '</div>' +
-              '<input id="custom-' + i + '" type="text" maxlength="30" value="' + esc(c.text) + '" data-bind="custom" data-index="' + i + '" placeholder="' + (c.kind === "flaw" ? "例：靴下を裏返しで脱ぐ" : "例：毎朝パンを焼いてくれる") + '" />' +
+              '<input id="custom-' + i + '" type="text" maxlength="30" aria-label="' + (i + 1) + '枚目の' + (c.kind === "flaw" ? "短所" : "長所") + '（30文字まで）" value="' + esc(c.text) + '" data-bind="custom" data-index="' + i + '" placeholder="' + (c.kind === "flaw" ? "例：靴下を裏返しで脱ぐ" : "例：毎朝パンを焼いてくれる") + '" />' +
             '</div>'
           )).join("") +
           '<div class="btn-grid mt-10">' +

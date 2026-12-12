@@ -116,3 +116,12 @@ body.has-banner .toast { bottom: calc(var(--banner-h, 64px) + 84px); }
 .conn-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .conn-strip .btn.subtle { color: #fff; border-color: rgba(255,255,255,0.7); }
 .field-error { margin: 8px 0 0; color: #ffb4a8; font-weight: 800; font-size: 0.8125rem; }
+/* 読み上げだけの文字（見た目には出さない） */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+h1:focus { outline: none; }
+/* 端末の「視差効果を減らす」が ON のとき：動き（揺れ・フラッシュ・めくり・伸び・点滅・光沢）を止める。JS 側の演出も fx.js で止める */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  body.screen-shake, .fx-flash.gold, .fx-flash.crimson { animation: none !important; }
+  .queue-dots span { animation: none; opacity: 0.8; transform: none; }
+}

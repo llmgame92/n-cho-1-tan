@@ -10,12 +10,12 @@
 //     「このタブで続ける」を押すまで待つ。4009（大きすぎる）は自動ではつなぎ直さない
 //   ・一度もつながらないまま切れたら GET /api/rooms/<コード> で確かめ、404・400 なら「部屋が見つかりません」
 
-import { S, blankCustom } from "./state.js";
+import { S, blankCustom, winnersOf } from "./state.js";
 import { getToken, saveName, setToken } from "./storage.js";
 import { badCodeChars, isRoomCode, normalizeCode } from "./config.js";
-import { showToast } from "./util.js";
+import { announce, showToast } from "./util.js";
 import { SFX } from "./sfx.js";
-import { FX } from "./fx.js";
+import { FX, reducedMotion } from "./fx.js";
 import * as net from "./net.js";
 import { checkOnline, postRoom, roomExists } from "./api.js";
 import { render } from "./render.js";
@@ -28,7 +28,7 @@ let retryTimer = null;
 let stopped = true;               // true のあいだは届いた close を無視する（自分で閉じた・タイトルへ戻った）
 const joinedCodes = new Set();    // このページで一度でも入れた部屋
 
-function scrollTop() { window.scrollTo({ top: 0, behavior: "smooth" }); }
+function scrollTop() { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); }
 
 function resetReconn() { S.reconn = { tries: 0, nextAt: 0, reason: null }; }
 
@@ -234,6 +234,7 @@ function onRoomClose(code, ev, heard) {
     case 4001:   // 同じ人が別のタブ・端末でつないだ
       clearTimeout(retryTimer);
       S.connState = "replaced";
+      announce("このゲームは別のタブで開いています。続けるには「このタブで続ける」を押してください");
       render();
       return;
     case 4009:   // メッセージが大きすぎる（画面の不具合）
@@ -270,6 +271,7 @@ function scheduleReconnect(minDelay) {
   const tries = S.reconn.tries++;
   const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * Math.pow(2, tries));
   const delay = Math.max(minDelay, Math.round(base * (0.8 + Math.random() * 0.4)));
+  if (S.connState !== "reconnecting") announce("接続が切れました。自動でつなぎ直しています");
   S.connState = "reconnecting";
   S.reconn.nextAt = Date.now() + delay;
   if (navigator.onLine === false) S.reconn.reason = "offline";
@@ -346,8 +348,10 @@ function onState(v) {
   resetReconn();
   const changed = prev !== v.status || prevRound !== v.round;
   if (changed) {
+    announce(phaseText(v, prev));
     if (v.status === "select") { S.sel = []; S.jokerText = ""; }
     if (v.status === "custom") S.custom = blankCustom();
+    if (v.status === "lobby" || v.status === "custom") { S.flipShown = 0; S.barsShown = ""; }
     playPhaseFx(v, prev);
     scrollTop();
   }
@@ -355,6 +359,20 @@ function onState(v) {
   S.lastRound = v.round;
   render();
   if (wasReconnecting) showToast("つながりました");
+}
+
+// 段階が変わったときの読み上げ（画面の見出しと同じ内容＋その段階でやること）
+function phaseText(v, prev) {
+  const r = "第" + Number(v.round) + "回戦。";
+  switch (v.status) {
+    case "lobby": return prev ? "ロビーに戻りました" : "部屋に入りました。部屋コード " + Array.from(String(v.code || "")).join(" ");
+    case "custom": return "自作カードを入れる時間です";
+    case "select": return r + "ポジションは" + (v.position ? v.position.name : "") + "。短所は「" + (v.flaws ? v.flaws.visible : "") + "」。手札から長所を選んでください";
+    case "vote": return r + "全員が出しました。" + (v.flaws && v.flaws.hasHidden ? "2枚目の短所は「" + v.flaws.hidden + "」。" : "") + "一番許せる回答に投票してください";
+    case "tally": return r + "開票結果。" + (v.voting ? v.voting.summary : "");
+    case "final": return "最終結果。総合優勝は " + winnersOf(v.ranking || []).map(x => x.name).join("、");
+  }
+  return "";
 }
 
 function playPhaseFx(v, prev) {

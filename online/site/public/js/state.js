@@ -26,6 +26,8 @@ export const S = {
   codeError: "",            // 部屋コードの入力の誤り（タイトルの入力欄の下に出す）
   connState: "ok",          // ok | connecting | reconnecting | replaced（別のタブで開いた）| failed（4009）
   reconn: { tries: 0, nextAt: 0, reason: null },   // つなぎ直しの回数・次に試す時刻・帯の文言（null | offline | limited | server）
+  barsShown: "",            // 開票バーを伸ばした回（"回/段階"。描き直しで伸び直さない）
+  flipShown: 0,             // 2枚目の短所をめくって見せた回
   composing: false,         // 日本語の変換中は描き直さない
   renderPending: false
 };

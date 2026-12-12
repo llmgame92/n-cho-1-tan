@@ -2,7 +2,7 @@
 // サーバーから届いた文字は esc()、数字は Number() を通してから HTML に入れる。
 
 import { esc } from "../util.js";
-import { secondsLeft } from "../state.js";
+import { S, secondsLeft } from "../state.js";
 
 export function timerHtml(deadline, label) {
   if (!deadline) return "";
@@ -21,7 +21,7 @@ export function playerBadges(p, v) {
 
 // 設定の切り替えボタン（ホストだけ押せる）。setting と value は決まった値だけを渡す。
 export function segBtn(enabled, active, setting, value, label) {
-  return '<button type="button" class="seg-btn ' + (active ? 'active' : '') + '"' +
+  return '<button type="button" class="seg-btn ' + (active ? 'active' : '') + '" aria-pressed="' + !!active + '"' +
     (enabled ? ' data-action="set-setting" data-setting="' + esc(setting) + '" data-value="' + esc(value) + '"' : ' disabled') + '>' + esc(label) + '</button>';
 }
 
@@ -39,10 +39,18 @@ export function positionBanner(pos) {
   );
 }
 
+// 各画面の見出し（h1）。visible でなければ読み上げだけ。フォーカスの戻り先にもなる（render.js）
+export function screenH1(text, visible) {
+  return '<h1 class="' + (visible ? 'hero-title' : 'sr-only') + '" tabindex="-1">' + esc(text) + '</h1>';
+}
+
 export function byTag(by) { return by ? '<span class="by-tag">✍️ ' + esc(by) + ' 作</span>' : ''; }
 
 export function flawsHtml(v) {
   const bj = v.settings.rule === "blackjack";
+  // 2枚目の短所：はじめて表になった描画では裏向きのまま描き、render.js の revealFlip() が flipped を付けてめくる
+  const open = !!v.flaws.hidden;
+  const flipNow = open && S.flipShown !== v.round;
   return (
     '<div class="flaw-grid">' +
       '<div class="flaw-card">' +
@@ -51,7 +59,7 @@ export function flawsHtml(v) {
       '</div>' +
       (bj ? (
         '<div class="flip-wrap">' +
-          '<div class="flip-inner ' + (v.flaws.hidden ? 'flipped' : '') + '">' +
+          '<div class="flip-inner' + (open && !flipNow ? ' flipped' : '') + '"' + (flipNow ? ' data-flip-pending="1"' : '') + '>' +
             '<div class="flip-face flip-front">' +
               '<div class="flip-front-title">◆ 短所 ②（裏向き） ◆</div>' +
               '<div class="flip-front-sub">全員の提出後にオープン</div>' +

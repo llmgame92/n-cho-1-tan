@@ -5,6 +5,7 @@ import { APP_VERSION } from "./config.js";
 import { S, me, secondsLeft } from "./state.js";
 import { SFX } from "./sfx.js";
 import { renderBanner } from "./banner.js";
+import { findByKey, focusQuietly, keyOf } from "./focus.js";
 import { viewDown, viewQueue, viewTitle } from "./views/title.js";
 import { viewRoom } from "./views/room.js";
 
@@ -19,8 +20,8 @@ function renderTopbar() {
         (inGame && v.round ? '<span class="pill">Round ' + Number(v.round) + ' / ' + Number(v.maxRounds) + '</span>' : '') +
       '</div>' +
       '<div class="topbar-right">' +
-        '<button type="button" class="btn subtle" data-action="open-rules">📖 ルール</button>' +
-        '<button type="button" class="sound-btn ' + (SFX.enabled ? '' : 'off') + '" data-action="toggle-sound">' + (SFX.enabled ? '🔊 音 ON' : '🔇 音 OFF') + '</button>' +
+        '<button type="button" class="btn subtle" data-action="open-rules" data-key="rules-top">📖 ルール</button>' +
+        '<button type="button" class="sound-btn ' + (SFX.enabled ? '' : 'off') + '" aria-pressed="' + SFX.enabled + '" data-action="toggle-sound">' + (SFX.enabled ? '🔊 音 ON' : '🔇 音 OFF') + '</button>' +
       '</div>';
 }
 
@@ -81,13 +82,20 @@ function renderApp() {
   else app.innerHTML = viewRoom();
 }
 
-// 入力中に書き換えるとフォーカスと変換が消えるので、入力欄の状態を残して描き直す
+// 描き直す範囲（この中のフォーカスは、描き直した後に同じ名前の要素へ戻す。focus.js）
+const REDRAWN = ["topbar-inner", "conn-strip", "app", "sticky-bar"];
+function inRedrawn(el) { return !!el && REDRAWN.some(id => { const r = document.getElementById(id); return r && r.contains(el); }); }
+
+// 入力中に書き換えるとフォーカスと変換が消えるので、変換中は描き直しを後回しにし、フォーカスと選択範囲を戻す
 export function render() {
   if (S.composing) { S.renderPending = true; return; }
   const active = document.activeElement;
-  const focusId = active && active.id && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") ? active.id : null;
-  const selStart = focusId ? active.selectionStart : null;
-  const selEnd = focusId ? active.selectionEnd : null;
+  const had = inRedrawn(active);
+  const key = had ? keyOf(active) : null;
+  const isText = had && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+  const selStart = isText ? active.selectionStart : null;
+  const selEnd = isText ? active.selectionEnd : null;
+  const screenBefore = S.screen + "/" + (S.view ? S.view.status + S.view.round : "");
 
   renderTopbar();
   renderConnStrip();
@@ -96,6 +104,7 @@ export function render() {
   document.querySelectorAll(".app-version").forEach(el => { el.textContent = APP_VERSION; });
   renderBanner();
   animateBars();
+  revealFlip();
   // いまの画面を body の data 属性に出す（CSS と自動試験が読むだけ。値は決まった語と数字だけ）
   const b = document.body.dataset;
   b.screen = S.screen;
@@ -103,20 +112,42 @@ export function render() {
   b.round = S.view ? String(Number(S.view.round) || 0) : "";
   b.conn = S.screen === "room" ? S.connState : "";
 
-  if (focusId) {
-    const el = document.getElementById(focusId);
-    if (el) { el.focus(); try { el.setSelectionRange(selStart, selEnd); } catch (e) { /* noop */ } }
+  if (!had) return;
+  const el = findByKey(key);
+  if (el && !el.disabled) {
+    focusQuietly(el);
+    if (isText) { try { el.setSelectionRange(selStart, selEnd); } catch (e) { /* noop */ } }
+    return;
   }
+  // 押したボタンが無くなった（提出した・段階が進んだ）：その画面の見出しへ移す（読み上げの位置を見失わない）
+  const screenAfter = S.screen + "/" + (S.view ? S.view.status + S.view.round : "");
+  const h = document.querySelector("#app h1");
+  if (h && (screenAfter !== screenBefore || document.activeElement === document.body)) focusQuietly(h);
 }
 
-// 開票バーの長さ（幅だけは CSSOM で入れる。CSP の style-src に触れない）
+// 開票バーの長さ（幅だけは CSSOM で入れる。CSP の style-src に触れない）。
+// 伸びる動きはその開票で1回だけ（描き直しのたびに 0 から伸び直さない）
 function animateBars() {
-  requestAnimationFrame(() => {
-    document.querySelectorAll(".bar-fill[data-pct]").forEach(el => {
-      const pct = Math.max(0, Math.min(100, Number(el.getAttribute("data-pct")) || 0));
-      el.style.width = pct + "%";
-    });
+  const bars = document.querySelectorAll(".bar-fill[data-pct]");
+  if (!bars.length) return;
+  const tag = S.view ? S.view.round + "/" + S.view.status : "";
+  const first = S.barsShown !== tag;
+  S.barsShown = tag;
+  bars.forEach(el => {
+    const pct = Math.max(0, Math.min(100, Number(el.getAttribute("data-pct")) || 0));
+    if (!first) { el.style.transition = "none"; el.style.width = pct + "%"; return; }
+    void el.offsetWidth; // 幅 0 の状態をいったん確定させてから伸ばす（でないと動かない）
+    requestAnimationFrame(() => { el.style.width = pct + "%"; });
   });
+}
+
+// N長2短の2枚目の短所：めくれる動きを見せるため、裏向きで描いてから次の描画で flipped を付ける（その回で1回だけ）
+function revealFlip() {
+  const f = document.querySelector(".flip-inner[data-flip-pending]");
+  if (!f || !S.view) return;
+  S.flipShown = S.view.round;
+  void f.offsetWidth;
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add("flipped")));
 }
 
 // 残り時間（data-deadline を持つ要素）とマッチングの残り秒数を 0.25 秒ごとに数字だけ書き換える

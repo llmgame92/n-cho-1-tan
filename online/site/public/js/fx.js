@@ -1,6 +1,11 @@
 // N長1短 online の画面: 演出（ジョーカーの光の粒・紙吹雪・フラッシュ・画面の揺れ）。
 // 1台版の fx.js と同じ見た目。光の粒と紙吹雪は #fx-canvas に描くので、起動時に FX.init() を呼ぶ。
 
+// 端末の「視差効果を減らす」（prefers-reduced-motion）が ON なら、揺れ・フラッシュ・紙吹雪・光の粒を出さない
+export function reducedMotion() {
+  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
+}
+
 export const FX = {
   canvas: null,
   ctx: null,
@@ -22,6 +27,7 @@ export const FX = {
   },
 
   flash(type) {
+    if (reducedMotion()) return;
     const el = document.getElementById("fx-flash");
     if (!el) return;
     el.className = "fx-flash";
@@ -30,6 +36,7 @@ export const FX = {
   },
 
   shakeScreen() {
+    if (reducedMotion()) return;
     document.body.classList.remove("screen-shake");
     void document.body.offsetWidth;
     document.body.classList.add("screen-shake");
@@ -37,6 +44,7 @@ export const FX = {
   },
 
   sparkleJoker() {
+    if (reducedMotion()) return;
     this.flash("gold");
     if (!this.ctx) return;
     const cx = window.innerWidth / 2;
@@ -61,6 +69,7 @@ export const FX = {
   },
 
   confetti(count) {
+    if (reducedMotion()) return;
     if (!this.ctx) return;
     const n = count || 90;
     const colors = ["#d4af37", "#f3dc8f", "#9e2a2b", "#faf6ec", "#eab308"];
