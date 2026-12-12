@@ -1,42 +1,54 @@
-// N長1短ゲーム（1台で遊ぶ版）: 対戦モード（1台を回して 2〜4人・3回戦・投票）の進行。
-// ふつうの <script>（ES modules ではない）として index.html から順に読み込む。
-// 関数と変数はページ全体で共有される（元は1つの <script> だったものを役割ごとに分けただけ）。
+// N長1短ゲーム（1台で遊ぶ版）: 対戦モードの進行（2〜4人・3回戦・多数決投票）。
+import { POSITIONS } from "./shared/cards.js";
+import { cleanText } from "./shared/text.js";
+import { activeCards } from "./shared/deckcode.js";
+import { state, newVoting, deckCounts, humanCount, multiInProgress, HAND_SIZE, MAX_ROUNDS, NAME_MAX_LEN } from "./state.js";
+import { shuffle, strengthCard, jokerCard, cardBlocked, deckShortage, defaultPlayerName, isDefaultName, countVotes, tieBreakByCardCount, multiShareText } from "./rules.js";
+import { cpuMove, cpuVote } from "./cpu.js";
+import { SFX } from "./sfx.js";
+import { FX } from "./fx.js";
+import { render, showScreen, screenTimeout } from "./render.js";
+import { showToast, announce, copyText, confirmDialog } from "./ui.js";
+import { toggleCard, checkSubmission, selectedCards } from "./solo.js";
 
-// =========================================================================
-// 8. 対戦モード進行（2〜4人・3回戦・多数決投票）
-// =========================================================================
-function startMultiGame() {
-  const shortage = deckShortage("multi");
+// タイトル画面：人間 / CPU の切り替え（既定の名前のままなら、新しい役の既定の名前にする。手で付けた名前は残す）
+export function togglePlayerRole(i) {
+  const players = state.setup.players;
+  const pl = players[i];
+  if (!pl) return;
+  SFX.select();
+  const wasDefault = isDefaultName(pl.name, i, players);
+  pl.isAI = !pl.isAI;
+  if (wasDefault) pl.name = defaultPlayerName(i, pl.isAI, players);
+  render();
+}
+
+export function startMultiGame() {
+  const shortage = deckShortage(state.setup, "multi", deckCounts());
   if (shortage) { showToast(shortage); return; }
   SFX.submit();
   const n = state.setup.playerCount;
   state.round = 1;
   state.position = shuffle(POSITIONS)[0];
-  state.flawDeck = shuffle(activeFlaws());
+  state.flawDeck = shuffle(activeCards(state.deck, "flaws"));
 
-  const deck = shuffle(activeStrengths());
-  state.players = [];
-  let cursor = 0;
-
-  for (let i = 0; i < n; i++) {
-    const cfg = state.setup.players[i];
-    const drawCount = state.setup.multiJoker ? 9 : 10;
-    const hand = deck.slice(cursor, cursor + drawCount);
-    cursor += drawCount;
-    if (state.setup.multiJoker) hand.push(JOKER_ID);
-
-    state.players.push({
+  const pool = shuffle(activeCards(state.deck, "strengths"));
+  const drawCount = state.setup.multiJoker ? HAND_SIZE - 1 : HAND_SIZE;
+  const seats = state.setup.players.slice(0, n);
+  state.players = seats.map((cfg, i) => {
+    const hand = pool.slice(i * drawCount, (i + 1) * drawCount).map(strengthCard);
+    if (state.setup.multiJoker) hand.push(jokerCard());
+    return {
       id: i,
-      name: (cfg.name || "").trim() || defaultPlayerName(i, cfg.isAI),
+      name: cleanText(cfg.name, NAME_MAX_LEN) || defaultPlayerName(i, cfg.isAI, seats),
       isAI: cfg.isAI,
       hand,
       selectedIndices: [],
       jokerText: "",
       selected: [],
       score: 0
-    });
-  }
-
+    };
+  });
   setupRound();
 }
 
@@ -52,250 +64,188 @@ function setupRound() {
     revealed: false,
     revealing: false
   };
-  state.voting = {
-    voterIndex: 0,
-    candidates: [],
-    votes: [],
-    counts: {},
-    tied: [],
-    winnerIdx: null,
-    isRunoff: false,
-    resolved: false,
-    summary: ""
-  };
+  state.voting = newVoting();
   advanceTurn(0);
 }
 
+// 出したカードを手札から抜く
+function commit(p, indices, jokerText) {
+  p.selected = selectedCards(p.hand, indices, jokerText);
+  p.hand = p.hand.filter((_, i) => !indices.includes(i));
+}
+
+// idx 番目の人から順に、CPU は自動で出し、人間の番で止まる。全員出したらプレゼン画面へ
 function advanceTurn(idx) {
-  if (idx >= state.players.length) {
-    state.phase = "reveal";
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return;
-  }
-  state.turnIndex = idx;
-  const p = state.players[idx];
-  if (p.isAI) {
-    const move = computeCPUMove(p);
-    p.selected = move.indices.map(i => ({
-      text: p.hand[i] === JOKER_ID ? move.jokerText : p.hand[i],
-      isJoker: p.hand[i] === JOKER_ID
-    }));
-    p.hand = p.hand.filter((_, i) => !move.indices.includes(i));
-    advanceTurn(idx + 1);
-  } else {
-    state.phase = humanCount() >= 2 ? "cover" : "turn";
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-}
-
-function toggleMultiCard(cardIdx) {
-  const p = state.players[state.turnIndex];
-  const card = p.hand[cardIdx];
-  if (isContradicting(card, [state.flaws.visible])) {
-    SFX.buzzer();
-    showToast("短所と矛盾するため選べません");
-    return;
-  }
-  const pos = p.selectedIndices.indexOf(cardIdx);
-  if (pos >= 0) {
-    p.selectedIndices.splice(pos, 1);
-    SFX.deselect();
-  } else {
-    p.selectedIndices.push(cardIdx);
-    if (card === JOKER_ID) {
-      SFX.joker();
-      FX.sparkleJoker();
-    } else {
-      SFX.select();
+  for (; idx < state.players.length; idx++) {
+    const p = state.players[idx];
+    state.turnIndex = idx;
+    if (!p.isAI) {
+      showScreen(humanCount() >= 2 ? "cover" : "turn");
+      return;
     }
+    const move = cpuMove({
+      hand: p.hand,
+      flaw: state.flaws.visible,
+      isBlackjack: state.setup.rule === "blackjack",
+      roundsLeft: MAX_ROUNDS - state.round + 1,
+      positionName: state.position.name
+    });
+    commit(p, move.indices, move.jokerText);
   }
-  render();
+  showScreen("reveal");
 }
 
-function submitMultiTurn() {
-  const p = state.players[state.turnIndex];
-  const usableCount = p.hand.filter(c => !isContradicting(c, [state.flaws.visible])).length;
-  if (usableCount > 0 && p.selectedIndices.length === 0) {
-    SFX.buzzer();
-    showToast("長所カードを1枚以上選んでください");
-    return;
-  }
-  const hasJoker = p.selectedIndices.some(i => p.hand[i] === JOKER_ID);
-  if (hasJoker && !p.jokerText.trim()) {
-    SFX.buzzer();
-    showToast("JOKERの長所を入力してください");
-    return;
-  }
-  if (hasJoker) {
-    SFX.joker();
-    FX.sparkleJoker();
-  } else {
-    SFX.submit();
-  }
+export function showHand() {
+  SFX.select();
+  showScreen("turn");
+}
 
-  p.selected = p.selectedIndices.map(i => ({
-    text: p.hand[i] === JOKER_ID ? p.jokerText.trim() : p.hand[i],
-    isJoker: p.hand[i] === JOKER_ID
-  }));
-  p.hand = p.hand.filter((_, i) => !p.selectedIndices.includes(i));
+export function toggleMultiCard(idx) {
+  toggleCard(state.players[state.turnIndex], idx, state.flaws.visible);
+}
+
+export function submitMultiTurn() {
+  const p = state.players[state.turnIndex];
+  const usable = p.hand.filter(c => !cardBlocked(c, [state.flaws.visible])).length;
+  if (!checkSubmission(p, { requireOne: usable > 0 })) return;
+  commit(p, p.selectedIndices, p.jokerText);
   advanceTurn(state.turnIndex + 1);
 }
 
-function revealHiddenFlaw() {
-  if (state.flaws.revealed || state.flaws.revealing) return;
+export function revealHiddenFlaw() {
+  if (state.setup.rule !== "blackjack" || state.flaws.revealed || state.flaws.revealing) return;
   state.flaws.revealing = true;
-  const wrap = document.getElementById("multi-flip-wrap");
-  const btn = document.getElementById("multi-reveal-btn");
-  if (btn) btn.disabled = true;
-  if (wrap) wrap.classList.add("suspense");
+  render();
   SFX.suspenseRoll();
-
-  setTimeout(() => {
+  screenTimeout(() => {
     state.flaws.revealing = false;
     state.flaws.revealed = true;
+    state.ui.flipPending = true;
     SFX.revealImpact();
     FX.flash("crimson");
     FX.shockwave();
     FX.shakeScreen();
-    render();
+    render({ focus: '[data-action="start-vote"]' });
+    announce("2つ目の短所：" + state.flaws.hidden);
   }, 750);
 }
 
-function startVoting(candidates, isRunoff) {
+export function startVoting(candidates, isRunoff) {
   if (state.setup.rule === "blackjack" && !state.flaws.revealed) {
     SFX.buzzer();
     showToast("先に2つ目の短所をめくってください");
     return;
   }
   SFX.select();
-  state.voting = {
-    voterIndex: 0,
-    candidates: candidates || state.players.map((_, i) => i),
-    votes: [],
-    counts: {},
-    tied: [],
-    winnerIdx: null,
-    isRunoff: !!isRunoff,
-    resolved: false,
-    summary: ""
-  };
+  state.voting = newVoting(candidates || state.players.map((_, i) => i), !!isRunoff);
   advanceVoter(0);
 }
 
-function advanceVoter(idx) {
-  if (idx >= state.players.length) {
-    tallyVotes();
-    return;
-  }
-  state.voting.voterIndex = idx;
-  const voter = state.players[idx];
-  if (voter.isAI) {
-    const target = computeCPUVote(idx, state.voting.candidates);
-    state.voting.votes.push({ voterIdx: idx, voterName: voter.name, targetIdx: target });
-    advanceVoter(idx + 1);
-  } else {
-    state.phase = humanCount() >= 2 ? "vote_cover" : "vote";
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+export function runoff() {
+  startVoting(state.voting.tied.slice(), true);
 }
 
-function castVote(targetIdx) {
-  const voter = state.players[state.voting.voterIndex];
+function advanceVoter(idx) {
+  const v = state.voting;
+  for (; idx < state.players.length; idx++) {
+    const voter = state.players[idx];
+    v.voterIndex = idx;
+    if (!voter.isAI) {
+      showScreen(humanCount() >= 2 ? "vote_cover" : "vote");
+      return;
+    }
+    const activeFlaws = [state.flaws.visible, state.flaws.revealed ? state.flaws.hidden : null].filter(Boolean);
+    const target = cpuVote({ players: state.players, candidates: v.candidates, activeFlaws });
+    v.votes.push({ voterIdx: idx, voterName: voter.name, targetIdx: target });
+  }
+  tallyVotes();
+}
+
+export function showVote() {
+  SFX.select();
+  showScreen("vote");
+}
+
+export function castVote(targetIdx) {
+  const v = state.voting;
+  if (state.phase !== "vote" || !v.candidates.includes(targetIdx)) return;
+  const voter = state.players[v.voterIndex];
   SFX.vote();
-  state.voting.votes.push({
-    voterIdx: state.voting.voterIndex,
-    voterName: voter.name,
-    targetIdx
-  });
-  advanceVoter(state.voting.voterIndex + 1);
+  v.votes.push({ voterIdx: v.voterIndex, voterName: voter.name, targetIdx });
+  advanceVoter(v.voterIndex + 1);
 }
 
 function tallyVotes() {
-  const counts = {};
-  state.voting.candidates.forEach(c => { counts[c] = 0; });
-  state.voting.votes.forEach(v => {
-    if (counts[v.targetIdx] !== undefined) counts[v.targetIdx] += 1;
-  });
-  state.voting.counts = counts;
-
-  const maxVotes = Math.max.apply(null, state.voting.candidates.map(c => counts[c]));
-  const tops = state.voting.candidates.filter(c => counts[c] === maxVotes);
-
+  const v = state.voting;
+  const { counts, max, tops } = countVotes(v.candidates, v.votes);
+  v.counts = counts;
   if (tops.length === 1) {
     const w = tops[0];
     state.players[w].score += 1;
-    state.voting.winnerIdx = w;
-    state.voting.resolved = true;
-    state.voting.summary = "👑 " + state.players[w].name + " の勝利！（" + maxVotes + "票・+1pt）";
+    v.winnerIdx = w;
+    v.resolved = true;
+    v.summary = "👑 " + state.players[w].name + " の勝利！（" + max + "票・+1pt）";
     SFX.roundWin();
     FX.confetti(70);
   } else {
-    state.voting.tied = tops;
-    state.voting.resolved = false;
-    state.voting.summary = "同票になりました！決着方法を選んでください。";
+    v.tied = tops;
+    v.resolved = false;
+    v.summary = "同票になりました！決着方法を選んでください。";
     SFX.gong();
   }
-  state.phase = "tally";
-  render();
-  animateTallyBars();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  showScreen("tally");
 }
 
-function animateTallyBars() {
-  requestAnimationFrame(() => {
-    document.querySelectorAll(".bar-fill[data-pct]").forEach(el => {
-      el.style.width = el.getAttribute("data-pct") + "%";
-    });
-  });
-}
-
-function resolveTieByCardCount() {
-  const tied = state.voting.tied;
-  const minLen = Math.min.apply(null, tied.map(i => state.players[i].selected.length));
-  const winners = tied.filter(i => state.players[i].selected.length === minLen);
-  state.voting.resolved = true;
+export function resolveTieByCardCount() {
+  const v = state.voting;
+  if (v.resolved) return;
+  const { minLen, winners } = tieBreakByCardCount(v.tied, state.players);
+  v.resolved = true;
   if (winners.length === 1) {
     const w = winners[0];
     state.players[w].score += 1;
-    state.voting.winnerIdx = w;
-    state.voting.summary = "👑 原作ルール（最少枚数：" + minLen + "枚）により " + state.players[w].name + " の勝利！（+1pt）";
+    v.winnerIdx = w;
+    v.summary = "👑 原作ルール（最少枚数：" + minLen + "枚）により " + state.players[w].name + " の勝利！（+1pt）";
     SFX.roundWin();
     FX.confetti(70);
   } else {
-    state.voting.summary = "得票数・枚数（" + minLen + "枚）ともに同じため引き分け（0pt）";
+    v.summary = "得票数・枚数（" + minLen + "枚）ともに同じため引き分け（0pt）";
     SFX.select();
   }
-  render();
-  animateTallyBars();
+  render({ focus: '[data-action="next-round"]' });
+  announce(v.summary);
 }
 
-function nextRoundOrFinal() {
+export function nextRoundOrFinal() {
+  if (!state.voting.resolved) return;
   SFX.select();
-  if (state.round < state.maxRounds) {
+  if (state.round < MAX_ROUNDS) {
     state.round += 1;
     setupRound();
   } else {
     SFX.grandWin();
     FX.confetti(140);
-    state.phase = "final";
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    showScreen("final");
   }
 }
 
-function buildMultiShareText() {
-  const maxScore = Math.max.apply(null, state.players.map(p => p.score));
-  const winners = state.players.filter(p => p.score === maxScore).map(p => p.name).join("・");
-  const scoreLines = state.players.map(p => p.name + "：" + p.score + "pt").join(" / ");
-  return "【N長1短ゲーム 3回戦結果】\nポジション：" + state.position.name + "\n優勝：" + winners + "\nスコア：" + scoreLines + "\n#N長1短ゲーム";
+export function copyMultiText() {
+  copyText(multiShareText(state.players, state.position), "結果をコピーしました");
 }
 
-function returnToTitle() {
+// タイトルに戻る。対戦の途中なら、得点と手札が消えることを確かめてから
+export async function returnToTitle() {
+  if (multiInProgress()) {
+    const seq = state.ui.screenSeq;
+    const ok = await confirmDialog({
+      title: "対戦をやめてタイトルに戻りますか？",
+      bodyHtml: "<p>ここまでの得点と手札は消えます。</p>",
+      okLabel: "タイトルに戻る",
+      cancelLabel: "対戦を続ける",
+      danger: true
+    });
+    if (!ok || seq !== state.ui.screenSeq) return;
+  }
   SFX.deselect();
-  state.phase = "title";
-  render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  showScreen("title");
 }

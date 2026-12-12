@@ -1,11 +1,9 @@
 // N長1短ゲーム（1台で遊ぶ版）: 画面の演出（canvas の光の粒・紙吹雪・フラッシュ・画面の揺れ）。
-// ふつうの <script>（ES modules ではない）として index.html から順に読み込む。
-// 関数と変数はページ全体で共有される（元は1つの <script> だったものを役割ごとに分けただけ）。
+// 端末で「視差効果を減らす」（prefers-reduced-motion: reduce）が選ばれていれば、動く演出は出さない
+// （フラッシュの色の変化も CSS 側で止まる）。
+const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// =========================================================================
-// 2. 専用Canvas演出エンジン（ジョーカー光粒・紙吹雪・フラッシュ・衝撃波）
-// =========================================================================
-const FX = {
+export const FX = {
   canvas: null,
   ctx: null,
   particles: [],
@@ -34,6 +32,7 @@ const FX = {
   },
 
   shockwave() {
+    if (reducedMotion()) return;
     const ring = document.createElement("div");
     ring.className = "shockwave-ring";
     document.body.appendChild(ring);
@@ -41,6 +40,7 @@ const FX = {
   },
 
   shakeScreen() {
+    if (reducedMotion()) return;
     document.body.classList.remove("screen-shake");
     void document.body.offsetWidth;
     document.body.classList.add("screen-shake");
@@ -49,7 +49,7 @@ const FX = {
 
   sparkleJoker() {
     this.flash("gold");
-    if (!this.ctx) return;
+    if (!this.ctx || reducedMotion()) return;
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight * 0.45;
     const colors = ["#f3dc8f", "#d4af37", "#ffffff", "#f472b6", "#38bdf8", "#a78bfa"];
@@ -72,7 +72,7 @@ const FX = {
   },
 
   confetti(count) {
-    if (!this.ctx) return;
+    if (!this.ctx || reducedMotion()) return;
     const n = count || 90;
     const colors = ["#d4af37", "#f3dc8f", "#9e2a2b", "#faf6ec", "#eab308"];
     for (let i = 0; i < n; i++) {

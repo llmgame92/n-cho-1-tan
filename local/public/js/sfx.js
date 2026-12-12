@@ -1,13 +1,8 @@
-// N長1短ゲーム（1台で遊ぶ版）: 効果音（Web Audio API でその場で合成。音声ファイルも通信も使わない）と、音の ON/OFF。
-// ふつうの <script>（ES modules ではない）として index.html から順に読み込む。
-// 関数と変数はページ全体で共有される（元は1つの <script> だったものを役割ごとに分けただけ）。
-
-// =========================================================================
-// 1. Web Audio API 効果音エンジン（完全オフライン合成）
-// =========================================================================
-const SFX = {
+// N長1短ゲーム（1台で遊ぶ版）: 効果音（Web Audio API でその場で合成。音声ファイルも通信も使わない）。
+// 音の ON / OFF は SFX.enabled。切り替えは main.js（localStorage の n1tan.sound.v1 に残す）。
+export const SFX = {
   ctx: null,
-  enabled: true,
+  enabled: true,   // main.js が localStorage（n1tan.sound.v1）の値で上書きする
 
   ensure() {
     if (!this.enabled) return null;
@@ -155,14 +150,3 @@ const SFX = {
     this.noise(0.14, 0.09, 0, 1100);
   }
 };
-
-document.addEventListener("pointerdown", function () {
-  if (SFX.enabled) SFX.ensure();
-}, { passive: true });
-
-function toggleSound() {
-  SFX.enabled = !SFX.enabled;
-  if (SFX.enabled) SFX.select();
-  renderTopbar();
-  showToast(SFX.enabled ? "効果音 ON" : "効果音 OFF");
-}

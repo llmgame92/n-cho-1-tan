@@ -6,37 +6,44 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="YouTubeチャンネル『どんじゃす』#16 でたむらかえさんが発案したカードゲーム『N長1短ゲーム』を、ブラウザで遊べるようにした非公式のファンメイド版です。">
   <title>N長1短ゲーム（非公式ファンメイド版）</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <canvas id="fx-canvas"></canvas>
-  <div id="fx-flash" class="fx-flash"></div>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+  <div id="fx-flash" class="fx-flash" aria-hidden="true"></div>
   <header id="topbar" class="topbar"></header>
-  <main id="app" class="container"></main>
-  <div id="sticky-bar" class="sticky-bar" style="display:none;"></div>
-  <div id="toast" class="toast"></div>
+  <main id="app" class="container">
+    <noscript><p class="panel">このゲームは JavaScript を使います。ブラウザの設定で JavaScript を有効にしてから、もう一度開いてください。</p></noscript>
+    <p class="loading">読み込んでいます…（表示が変わらないときは、新しいブラウザでお試しください）</p>
+  </main>
+  <div id="sticky-bar" class="sticky-bar" role="region" aria-label="選んだカードの提出" hidden></div>
+  <div id="toast" class="toast" aria-hidden="true"></div>
+  <div class="sr-only sr-status" role="status" aria-live="polite"></div>
 
-  <!-- デッキ編集モーダル -->
-  <div id="deck-modal" class="modal-backdrop" onclick="if(event.target===this) closeDeckModal()">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
-      <h3 id="deck-modal-title">◆ デッキ編集</h3>
+  <!-- デッキ編集 -->
+  <dialog id="deck-modal" class="modal" aria-labelledby="deck-modal-title">
+    <div class="modal-box">
+      <h2 id="deck-modal-title" class="modal-title">◆ デッキ編集</h2>
       <div id="deck-modal-body"></div>
     </div>
-  </div>
+    <div class="toast" aria-hidden="true"></div>
+    <div class="sr-only sr-status" role="status" aria-live="polite"></div>
+  </dialog>
 
-  <!-- ルール説明モーダル -->
-  <div id="rule-modal" class="modal-backdrop" onclick="if(event.target===this) closeRuleModal()">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
-      <h3 id="rule-modal-title">◆ N長1短ゲームの遊び方</h3>
+  <!-- ルール説明 -->
+  <dialog id="rule-modal" class="modal" aria-labelledby="rule-modal-title">
+    <div class="modal-box">
+      <h2 id="rule-modal-title" class="modal-title">◆ N長1短ゲームの遊び方</h2>
 
-      <div class="rule-section-title">基本ルール</div>
+      <h3 class="rule-section-title">基本ルール</h3>
       <ul>
         <li><strong>目的：</strong>指定された<strong>ポジション</strong>（採用面接・友達・恋人など）において、強烈な<strong>短所</strong>を持つ人物に手札の<strong>長所</strong>を足し、「これなら許せる」と思わせるゲームです。</li>
         <li><strong>少ない枚数ほど強い：</strong>長所は1枚以上何枚でも出せますが、手札10枚を3回戦でやりくりします。少ない枚数で納得させられるほど有利です。</li>
         <li><strong>矛盾NGルール：</strong>短所と完全に矛盾する長所（例：「キレやすい」×「絶対に怒らない」）は選択できません。</li>
       </ul>
 
-      <div class="rule-section-title">追加ルール・勝敗</div>
+      <h3 class="rule-section-title">追加ルール・勝敗</h3>
       <ul>
         <li><strong>N長2短（ブラックジャック）：</strong>表向きの短所に加えて「裏向きの短所」が1枚伏せられます。全員が長所を出し終えた後にめくられるため、予想外の短所にも耐えられる見極めがカギになります。</li>
         <li><strong>デッキ編集：</strong>タイトル画面の「デッキ編集」で、短所・長所のカードを追加したり外したりできます。編集した内容はこのブラウザにだけ保存されます。「このデッキを共有」で URL を作ると、ほかの人やオンライン版の部屋で同じデッキを使えます。</li>
@@ -45,30 +52,46 @@
       </ul>
 
       <div class="creator-callout">
-        <div class="creator-callout-title">◆ 原案・発案者について</div>
-        『N長1短ゲーム』は、YouTubeチャンネル『どんじゃす』の <a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">#16「たむらさんが作ってきたカードゲームが面白すぎる」</a> でたむらかえさんが発案されたゲームです。<br>
+        <h3 class="creator-callout-title">◆ 原案・発案者について</h3>
+        『N長1短ゲーム』は、YouTubeチャンネル『どんじゃす』の <a class="link-inherit" href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer">#16「たむらさんが作ってきたカードゲームが面白すぎる」</a> でたむらかえさんが発案されたゲームです。<br>
         このページは一視聴者が作った<strong>非公式のファンメイド版</strong>で、どんじゃすのお二人・番組とは関係がありません。<br>
-        権利者の方からお申し出があれば、すぐに公開を停止します（<a href="https://n-cho-1-tan-online.pages.dev/terms.html#contact" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">お問い合わせ</a>）。<br>
-        <a href="https://n-cho-1-tan-online.pages.dev/terms.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">免責事項・データの扱い</a><br>
-        <span style="opacity:.8">バージョン：v0.0.1</span>
+        権利者の方からお申し出があれば、すぐに公開を停止します（<a class="link-inherit" href="https://n-cho-1-tan-online.pages.dev/terms.html#contact" target="_blank" rel="noopener">お問い合わせ</a>）。<br>
+        <a class="link-inherit" href="https://n-cho-1-tan-online.pages.dev/terms.html" target="_blank" rel="noopener">免責事項・データの扱い</a><br>
+        <span class="version-note">バージョン：v0.0.1</span>
       </div>
 
-      <button type="button" class="btn primary block" onclick="closeRuleModal()">閉じる</button>
+      <button type="button" class="btn primary block" data-action="close-dialog">閉じる</button>
     </div>
-  </div>
+    <div class="toast" aria-hidden="true"></div>
+    <div class="sr-only sr-status" role="status" aria-live="polite"></div>
+  </dialog>
 
-  <script src="js/sfx.js"></script>
-  <script src="js/fx.js"></script>
-  <script src="js/data.js"></script>
-  <script src="js/util.js"></script>
-  <script src="js/deck.js"></script>
-  <script src="js/state.js"></script>
-  <script src="js/cpu.js"></script>
-  <script src="js/solo.js"></script>
-  <script src="js/multi.js"></script>
-  <script src="js/render.js"></script>
-  <script src="js/views-solo.js"></script>
-  <script src="js/views-multi.js"></script>
-  <script src="js/main.js"></script>
+  <!-- 確認（window.confirm の代わり） -->
+  <dialog id="confirm-dialog" class="modal" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <div class="modal-box modal-box-small">
+      <h2 id="confirm-title" class="modal-title"></h2>
+      <div id="confirm-body" class="confirm-body"></div>
+      <div class="deck-actions">
+        <button type="button" id="confirm-cancel" class="btn" data-action="confirm-cancel">やめる</button>
+        <button type="button" id="confirm-ok" class="btn primary" data-action="confirm-ok">OK</button>
+      </div>
+    </div>
+    <div class="toast" aria-hidden="true"></div>
+    <div class="sr-only sr-status" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <!-- コピーできなかったとき（選んでコピーしてもらう） -->
+  <dialog id="copy-dialog" class="modal" aria-labelledby="copy-title" aria-describedby="copy-desc">
+    <div class="modal-box modal-box-small">
+      <h2 id="copy-title" class="modal-title">コピーできませんでした</h2>
+      <p id="copy-desc" class="confirm-body">下の文字を選んで（長押しまたはすべて選択して）コピーしてください。</p>
+      <textarea id="copy-field" class="copy-field" rows="5" readonly aria-labelledby="copy-title"></textarea>
+      <button type="button" class="btn primary block" data-action="close-dialog">閉じる</button>
+    </div>
+    <div class="toast" aria-hidden="true"></div>
+    <div class="sr-only sr-status" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -1,34 +1,34 @@
-// N長1短ゲーム（1台で遊ぶ版）: CPU の考え方（出す長所と投票先を決める）。
-// ふつうの <script>（ES modules ではない）として index.html から順に読み込む。
-// 関数と変数はページ全体で共有される（元は1つの <script> だったものを役割ごとに分けただけ）。
+// N長1短ゲーム（1台で遊ぶ版）: CPU の考え方（出す長所と投票先を決める）。DOM を使わない純粋な関数。
+// 乱数は rnd（既定は Math.random）から取る。テストでは決まった乱数を渡す。
+import { HEAVY_FLAWS, STRONG_KEYWORDS, JOKER_IDEAS } from "./shared/cards.js";
+import { cardBlocked } from "./rules.js";
 
-// =========================================================================
-// 6. ローカルCPU思考
-// =========================================================================
-function generateCPUJokerText(posName, flaw) {
-  const shortFlaw = flaw.slice(0, 8);
-  const map = {
-    "採用面接": "「" + shortFlaw + "」を補って余りある圧倒的な実績と即戦力",
-    "友達": "「" + shortFlaw + "」すら笑い話にできる最高のノリと優しさ",
-    "恋人": "「" + shortFlaw + "」が気にならないほど一途に愛してくれる",
-    "ルームメイト": "家賃と光熱費を全額負担してくれる神のような寛大さ",
-    "仕事相手": "どんなトラブルも即座に解決してくれる頼もしさ"
-  };
-  return map[posName] || JOKER_IDEAS[Math.floor(Math.random() * JOKER_IDEAS.length)];
+// ポジションごとの JOKER の文（ポジション名は shared/cards.js の POSITIONS のもの）
+const JOKER_LINES = new Map([
+  ["採用面接", f => "「" + f + "」を補って余りある圧倒的な実績と即戦力"],
+  ["友達", f => "「" + f + "」すら笑い話にできる最高のノリと優しさ"],
+  ["恋人", f => "「" + f + "」が気にならないほど一途に愛してくれる"],
+  ["ルームメイト", () => "家賃と光熱費を全額負担してくれる神のような寛大さ"],
+  ["仕事相手", () => "どんなトラブルも即座に解決してくれる頼もしさ"]
+]);
+
+export function cpuJokerText(positionName, flaw, rnd = Math.random) {
+  const make = JOKER_LINES.get(positionName);
+  if (make) return make(Array.from(String(flaw)).slice(0, 8).join(""));
+  return JOKER_IDEAS[Math.floor(rnd() * JOKER_IDEAS.length)];
 }
 
-function computeCPUMove(player) {
-  const visibleFlaw = state.flaws.visible;
-  const remRounds = state.maxRounds - state.round + 1;
-  const isHeavy = HEAVY_FLAWS.has(visibleFlaw) || state.setup.rule === "blackjack";
+// 出すカードを決める。hand は { text, isJoker } の配列。戻り値：{ indices, jokerText }
+export function cpuMove({ hand, flaw, isBlackjack, roundsLeft, positionName }, rnd = Math.random) {
+  const isHeavy = HEAVY_FLAWS.has(flaw) || isBlackjack;
 
-  const candidates = player.hand
+  const candidates = hand
     .map((card, index) => {
-      if (isContradicting(card, [visibleFlaw])) return null;
-      let score = 20 + Math.random() * 20;
-      if (card === JOKER_ID) {
-        score = (remRounds === 1 || isHeavy) ? 90 : 30;
-      } else if (STRONG_KEYWORDS.some(k => card.includes(k))) {
+      if (cardBlocked(card, [flaw])) return null;
+      let score = 20 + rnd() * 20;
+      if (card.isJoker) {
+        score = roundsLeft === 1 || isHeavy ? 90 : 30;
+      } else if (STRONG_KEYWORDS.some(k => card.text.includes(k))) {
         score += 28;
       }
       return { index, card, score };
@@ -39,32 +39,28 @@ function computeCPUMove(player) {
   if (candidates.length === 0) return { indices: [], jokerText: "" };
 
   let count = isHeavy ? 2 : 1;
-  if (remRounds === 1) {
-    count = Math.min(candidates.length, Math.max(2, Math.min(4, player.hand.length)));
-  } else if (isHeavy && Math.random() < 0.35) {
+  if (roundsLeft === 1) {
+    count = Math.min(candidates.length, Math.max(2, Math.min(4, hand.length)));
+  } else if (isHeavy && rnd() < 0.35) {
     count = 3;
-  } else if (!isHeavy && Math.random() < 0.45) {
+  } else if (!isHeavy && rnd() < 0.45) {
     count = 2;
   }
   count = Math.max(1, Math.min(count, candidates.length));
 
   const chosen = candidates.slice(0, count);
-  const usedJoker = chosen.some(c => c.card === JOKER_ID);
-  const jokerText = usedJoker ? generateCPUJokerText(state.position.name, visibleFlaw) : "";
-
-  return { indices: chosen.map(c => c.index), jokerText };
+  const usedJoker = chosen.some(c => c.card.isJoker);
+  return { indices: chosen.map(c => c.index), jokerText: usedJoker ? cpuJokerText(positionName, flaw, rnd) : "" };
 }
 
-function computeCPUVote(voterIdx, candidates) {
-  const activeFlaws = [state.flaws.visible, state.flaws.revealed ? state.flaws.hidden : null].filter(Boolean);
-  const pool = candidates.slice();
-  const targetPool = pool.length > 0 ? pool : candidates;
+// 投票先を決める。players は { selected: [{ text, isJoker }] } の配列、candidates は投票できる人の番号。
+// 自分の回答にも投票できる（ルールどおり）。
+export function cpuVote({ players, candidates, activeFlaws }, rnd = Math.random) {
+  let bestIdx = candidates[0];
+  let bestScore = -Infinity;
 
-  let bestIdx = targetPool[0];
-  let bestScore = -999;
-
-  targetPool.forEach(idx => {
-    const p = state.players[idx];
+  candidates.forEach(idx => {
+    const p = players[idx];
     let score = 45;
     const n = p.selected.length;
     if (n === 0) score -= 50;
@@ -77,11 +73,11 @@ function computeCPUVote(voterIdx, candidates) {
       if (c.isJoker) score += 22;
       else {
         if (STRONG_KEYWORDS.some(k => c.text.includes(k))) score += 14;
-        if (isContradicting(c.text, activeFlaws)) score -= 50;
+        if (cardBlocked(c, activeFlaws)) score -= 50;
       }
     });
 
-    score += (Math.random() * 14 - 7);
+    score += rnd() * 14 - 7;
     if (score > bestScore) {
       bestScore = score;
       bestIdx = idx;
