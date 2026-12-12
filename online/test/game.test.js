@@ -248,7 +248,7 @@ test("viewFor：他人の手札・提出前のカード・token・投票先は�
   assert.equal(other.submitted, true);
   assert.equal(other.selected, null, "提出前の段階では他人の出したカードは見えない");
   assert.equal(other.leftover, null);
-  assert.equal(other.handCount, 9);
+  assert.ok(!("handCount" in other), "他人の手札の枚数は渡さない（出した枚数が分かる）");
   assert.ok(!("hand" in other));
   assert.equal(v.voting, null);
   // 自分の分は見える

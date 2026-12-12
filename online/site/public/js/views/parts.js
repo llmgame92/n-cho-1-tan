@@ -19,6 +19,23 @@ export function playerBadges(p, v) {
   );
 }
 
+// 部屋の鍵（ロビーと対戦中）。ホストには切り替えのボタン、ほかの人には鍵がかかっているときだけ知らせを出す。
+// 鍵の間は、合言葉で戻る人のほかは入れない（サーバーが 4005 で閉じる。docs/PROTOCOL.md）
+export function lockHtml(v) {
+  const locked = !!v.locked;
+  if (v.hostId === v.youId) {
+    return (
+      '<div class="lock-row">' +
+        '<button type="button" class="btn subtle lock-btn' + (locked ? ' active' : '') + '" aria-pressed="' + locked + '" aria-describedby="lock-note" data-action="toggle-lock"' + busyAttr("lock") + '>' +
+          '<span aria-hidden="true">' + (locked ? '🔒' : '🔓') + '</span> 新しい人を入れない' +
+        '</button>' +
+        '<span class="lock-note muted" id="lock-note">' + (locked ? 'いまは新しい人は入れません（抜けた人は戻れます）' : 'いまは招待 URL・コードで誰でも入れます') + '</span>' +
+      '</div>'
+    );
+  }
+  return locked ? '<p class="lock-note lock-note--guest"><span aria-hidden="true">🔒</span> ホストが鍵をかけています（新しい人は入れません）</p>' : '';
+}
+
 // 設定の切り替えボタン（ホストだけ押せる）。setting と value は決まった値だけを渡す。
 export function segBtn(enabled, active, setting, value, label) {
   return '<button type="button" class="seg-btn ' + (active ? 'active' : '') + '" aria-pressed="' + !!active + '"' +

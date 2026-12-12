@@ -6,7 +6,8 @@
 //     上限つきの指数バックオフ（0.5秒から倍々・最大10秒・±20%）で無期限につなぎ直す
 //   ・サーバーの稼働確認（/api/health）は、帯の文言を選ぶためだけに使う
 //   ・画面が戻ってきたとき（visibilitychange）・回線が戻ったとき（online）は待たずにすぐつなぎ直す
-//   ・4000（入れない）・4002（抜けた）・4003（外された）・4004（部屋が無い）はタイトルへ。4001（別のタブ）は
+//   ・4000（入れない）・4002（抜けた）・4003（外された）・4004（部屋が無い）・4005（ホストが鍵をかけている）はタイトルへ
+//     （自動ではつなぎ直さない）。4001（別のタブ）は
 //     「このタブで続ける」を押すまで待つ。4009（大きすぎる）は自動ではつなぎ直さない
 //   ・一度もつながらないまま切れたら GET /api/rooms/<コード> で確かめ、404・400 なら「部屋が見つかりません」
 //   ・停止モード（/api/* が 503 maintenance・4010 で閉じられた）は「一時停止しています」の画面へ移り、自動ではつなぎ直さない。
@@ -27,6 +28,7 @@ import { openConfirm } from "./modal.js";
 const RETRY_BASE_MS = 500;
 const RETRY_MAX_MS = 10000;
 const RATE_RETRY_MS = 3000;       // 4008（送りすぎ）のあとは少し待つ
+const LOCKED_TEXT = "この部屋には、いま新しい人は入れません（ホストが鍵をかけています）";
 
 let retryTimer = null;
 let stopped = true;               // true のあいだは届いた close を無視する（自分で閉じた・タイトルへ戻った）
@@ -258,7 +260,7 @@ function onRoomMessage(code, m) {
     showToast(String(m.message || ""));
     S.pending = {};
     S.deckSent = null;   // デッキを読み込めなかった：貼った URL は入力欄に残す
-    // 直後に 4000（入れない）・4003（外された）・4010（停止モード）で閉じられる。理由はいまのトーストで出した。
+    // 直後に 4000（入れない）・4003（外された）・4005（鍵）・4010（停止モード）で閉じられる。理由はいまのトーストで出した。
     // 閉じた番号で行き先を決める（onRoomClose）。閉じられなければ少し待ってタイトルへ
     if (m.fatal) { holdFatal(() => { if (S.code === code) leaveToTitle(null); }); return; }
     render();
@@ -282,6 +284,9 @@ function onRoomClose(code, ev, heard) {
       return;
     case 4000:   // 入れない（理由は直前の error で出している）
       leaveToTitle(heard ? null : "部屋に入れませんでした");
+      return;
+    case 4005:   // ホストが鍵をかけていて、新しい人は入れない（理由はタイトルでも出す）
+      leaveToTitle(LOCKED_TEXT);
       return;
     case 4003:   // ホストに外された（外された人が同じ合言葉で入り直そうとしたときも）
       leaveToTitle(heard ? null : "ホストに外されたため、この部屋には入れません");

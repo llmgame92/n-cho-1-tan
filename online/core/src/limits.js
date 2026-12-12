@@ -63,6 +63,9 @@ export const ID_LEN = 8;                         // 参加者 ID の英数字の
 export const MSG_PER_SEC = 10;                   // 1秒に受け付ける通数
 export const MSG_PER_MIN = 120;                  // 1分に受け付ける通数
 export const PRE_HELLO_MAX_MSGS = 5;             // hello の前に受け付ける通数（hello の前のメッセージは読まない）
+export const RENAME_PER_MIN = 5;                 // 名前の変更（rename）を1人が1分に受け付ける回数（phases.js。超えたら保存せずエラー文）
+// 部屋ごとの保存（room.js。storage.put の回数）。1分にこれを超える分は、その場で保存せず、窓の終わりにアラームでまとめて保存する
+export const ROOM_SAVES_PER_MIN = 60;
 // IP アドレスごと（index.js / ratelimit.js）。本番は Workers の Rate Limiting バインディング（wrangler.jsonc の ratelimits の RL_*。
 // 値は下と同じにしてある）で数え、バインディングが無いときだけ、下の値で Worker の isolate の中で数える（60秒ごとに数え直す）。
 // 同じ Wi-Fi（学校・家庭・携帯の CGNAT）の人は同じ IP に見えるので、1人で使う量よりかなり大きくしてある。
@@ -70,6 +73,7 @@ export const IP_CREATE_PER_MIN = 10;             // 部屋の作成（1部屋で
 export const IP_MATCH_PER_MIN = 30;              // ランダムマッチへの接続（部屋は最大4人で1つ）
 export const IP_JOIN_PER_MIN = 120;              // 部屋の WebSocket への接続と、部屋があるかの問い合わせ（合わせて。つなぎ直しも数える）
 export const IP_ADMIN_PER_MIN = 10;              // 運営者用の入口
+export const IP_HEALTH_PER_MIN = 120;            // 稼働確認（/api/health。Durable Object は呼ばない）
 
 // --- 共有デッキのコード（deckcode.js） ---
 export const DECK_CODE_MAX_LEN = 16000;          // コードの長さ

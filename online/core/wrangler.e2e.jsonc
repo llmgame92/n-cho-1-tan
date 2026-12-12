@@ -23,6 +23,7 @@
     { "name": "RL_CREATE", "namespace_id": "1601", "simple": { "limit": 1000, "period": 60 } },
     { "name": "RL_MATCH", "namespace_id": "1604", "simple": { "limit": 1000, "period": 60 } },
     { "name": "RL_JOIN", "namespace_id": "1602", "simple": { "limit": 1000, "period": 60 } },
-    { "name": "RL_ADMIN", "namespace_id": "1603", "simple": { "limit": 1000, "period": 60 } }
+    { "name": "RL_ADMIN", "namespace_id": "1603", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "RL_HEALTH", "namespace_id": "1605", "simple": { "limit": 1000, "period": 60 } }
   ]
 }

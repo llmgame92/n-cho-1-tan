@@ -2,7 +2,9 @@
 // 取り決めは docs/PROTOCOL.md。
 //
 // エンドポイント（下の ROUTES の表）と、どこで何を確かめているか
-//   GET  /api/health            稼働確認。どこからでも読める（CORS *）。Origin の確認より前に返す。返すのは ok・app・version だけ
+//   GET  /api/health            稼働確認。どこからでも読める（CORS *）。Origin の確認より前に返す。返すのは ok・app・version だけ。
+//                               Durable Object は呼ばない（無料枠の Durable Objects の要求を使わない。停止モードは env だけで分かる）。
+//                               IP ごとの回数制限（health。超えたら 429 rate）
 //   ---- ここから下は originOk()：Origin ヘッダが無いか、同じホストのときだけ通す（ほかは 403）。----
 //   ---- 手元の確認用の設定（wrangler.dev.jsonc・wrangler.test.jsonc の DEV_ALLOW_LOCALHOST=1）に限り localhost・127.0.0.1 も通す ----
 //   POST /api/contact           お問い合わせ → board.js（IP ごとの回数制限・本文の大きさ・入力の検証）
@@ -96,16 +98,11 @@ const ROUTES = [
   }]
 ];
 
-async function health(env) {
+// 稼働確認。Worker が動いていて停止モードでなければ ok（Durable Object の無料枠の上限は、部屋を作る・つなぐときに 503 capacity で分かる）
+async function health(request, env) {
   const headers = { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" };
-  try {
-    const res = await env.MATCH.get(env.MATCH.idFromName("global")).fetch("https://match/health");
-    if (!res.ok) throw new Error("matchmaker health " + res.status);
-    return Response.json({ ok: true, app: APP_ID, version: VERSION }, { headers });
-  } catch (e) {
-    console.error("health:", e);
-    return Response.json({ ok: false, app: APP_ID, version: VERSION, error: "capacity" }, { status: 503, headers });
-  }
+  if (!(await allow(env, "health", ip(request)))) return Response.json({ ok: false, error: "rate" }, { status: 429, headers });
+  return Response.json({ ok: true, app: APP_ID, version: VERSION }, { headers });
 }
 
 export default {
@@ -121,7 +118,7 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response("method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
       }
-      return health(env);
+      return health(request, env);
     }
 
     if (!originOk(request, url, env)) return new Response("forbidden", { status: 403 });
