@@ -30,8 +30,7 @@ export const S = {
   busy: {},                 // HTTP で待っている操作（部屋を作る）
   deckSent: null,           // 読み込みを頼んだ共有デッキ（読み込めたら入力欄を空にする。失敗したら残す）
   barsShown: "",            // 開票バーを伸ばした回（"回/段階"。描き直しで伸び直さない）
-  flipRound: 0,             // 2枚目の短所をめくる動きを見せている回（views/parts.js の flawsHtml）
-  flipUntil: 0,             // その動きを付けて描く期限（手元の時刻）
+  revealHold: 0,            // N長2短：短所②をめくる演出を見せている回（そのあいだ上の段の短所②は裏のまま。views/parts.js の gameTop）
   jokerUntil: 0,            // 投票の段で JOKER の回答をきらきらさせる期限（手元の時刻）
   votePick: null,           // 投票で選んでいる回答（参加者 ID）。下の「〇〇 に投票する」で送る
   hintShown: {},            // 初回だけのヒントを出している段階（{select: "回/段階", vote: …}。その段階のあいだは出し続ける）
@@ -53,9 +52,11 @@ export function flawRoom(v) {
 // 招待 URL（このサーバーのトップに ?r=<部屋コード>）
 export function inviteUrl() { return location.origin + location.pathname + "?r=" + S.code; }
 export function serverNow() { return Date.now() + S.offset; }
-export function secondsLeft(deadline) {
+// 締め切りまでの秒数。introUntil（段階の始めの演出が終わる時刻）より前は、その時刻から数える（演出のあいだ時計を進めない。サーバーも同じ分を締め切りに足している）
+export function secondsLeft(deadline, introUntil = 0) {
   if (!deadline) return null;
-  return Math.max(0, Math.ceil((deadline - serverNow()) / 1000));
+  const from = Math.max(serverNow(), Number(introUntil) || 0);
+  return Math.max(0, Math.ceil((deadline - from) / 1000));
 }
 
 // 最終結果の優勝者（同点なら全員）。ranking はサーバーが点数の高い順に並べたもの。

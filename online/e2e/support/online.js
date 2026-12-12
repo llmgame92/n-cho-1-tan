@@ -87,23 +87,25 @@ export async function submitCustomCards(page, cards) {
 // ---------------------------------------------------------------------------
 // 出せるカードが無い回は「パス（出せるカードなし）」
 export const submitButton = page => page.getByRole("button", { name: /^(この\d+枚で決定する|パス（出せるカードなし）)$/ });
-// 投票：回答（「回答」のまとまりの中のボタン）をタップして選び、下の固定の段の「〇〇 に投票する」で送る
-export const voteChoices = page => page.getByRole("group", { name: "回答", exact: true }).getByRole("button");
+// 投票：回答（「回答」の radiogroup の中の radio。1台版と同じ）をタップして選び、下の固定の段の「〇〇 に投票する」で送る
+export const voteChoices = page => page.getByRole("radiogroup", { name: "回答", exact: true }).getByRole("radio");
 export const voteButtons = page => page.getByRole("button", { name: /に投票する$/ });
 export const readyButton = page => page.getByRole("button", { name: /^(第\d回戦へ進む（残り\d回戦）|最終結果を見る)$/ });
 export const finalBanner = page => page.getByText(/👑 総合優勝：/);
 // 上の固定の段の「第N回戦／全3回戦」
 export const roundLabel = (page, n) => page.getByText(n ? `第${n}回戦／全3回戦` : /^第\d回戦／全3回戦$/, { exact: true });
-// テーマ・回戦のカットイン（「タップで閉じる」）
-export const cutinSkip = page => page.getByText("タップで閉じる", { exact: true });
+// テーマ・回戦のカットインと、N長2短の短所②をめくる演出（「タップで先へ」。1台版と同じ）
+export const cutinSkip = page => page.getByText("タップで先へ", { exact: true });
 
 // カットインが出ていれば、タップして閉じる（テーマ → 回戦の順に出るので、消えるまで押す）
 export async function dismissCutins(page) {
-  for (let i = 0; i < 4; i++) {
-    const skip = cutinSkip(page);
-    if (!await skip.isVisible().catch(() => false)) return;
-    await skip.click({ timeout: 2000 }).catch(() => { /* ちょうど自動で消えた */ });
-  }
+  // 出た直後（0.4秒）のタップは受け止めるだけなので、消えるまで押し直す。出ていなければ何もしない
+  const skip = cutinSkip(page);
+  if (!await skip.isVisible().catch(() => false)) return;
+  await expect(async () => {
+    if (await skip.isVisible()) await skip.click({ timeout: 2000, force: true }).catch(() => { /* ちょうど自動で消えた */ });
+    await expect(skip).toBeHidden({ timeout: 500 });
+  }).toPass({ timeout: 20_000, intervals: [100, 200, 300] });
 }
 
 // 回答を1つ選んで（index 番目。既定は先頭）、下のボタンで投票する

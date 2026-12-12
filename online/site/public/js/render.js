@@ -1,7 +1,7 @@
 // N長1短 online の画面: 描画の土台。render() が上のバー・本体（#app）・下の決定ボタン・バナーを S から描き直す。
 // 残り時間の表示は描き直さずに数字だけ更新する（startTimers）。
 //
-// 部屋の画面（ロビー〜最終結果）は3段（body.shell。online.css）：
+// 部屋の画面（ロビー〜最終結果）は3段（body.shell。1台版と同じ ui.css）：
 //   上（固定）  #topbar（退出・遊び方・音）＋ #fixed-top（回戦の帯・テーマの札つきの短所）
 //   真ん中      #app（ここだけスクロール。下に続きがあれば下端をぼかし、「↓ 手札はあとN枚」の札 #scroll-cue を出す）
 //   下（固定）  #sticky-bar（その画面で押すボタン）
@@ -15,19 +15,19 @@ import { findByKey, focusQuietly, keyOf } from "./focus.js";
 import { viewDown, viewQueue, viewTitle } from "./views/title.js";
 import { viewRoom } from "./views/room.js";
 import { esc } from "./util.js";
+import { topbarInner } from "./ui/parts.js";
 
 function renderTopbar() {
   const bar = document.getElementById("topbar-inner");
-  // 狭い幅でも1行に収める：ロゴは部屋の中では隠し、ボタンの文字は読み上げだけにする（online.css）
-  bar.innerHTML =
-      '<div class="topbar-left">' +
-        (S.screen !== "title" ? '<button type="button" class="btn subtle tb-btn" data-action="leave"><span aria-hidden="true">←</span> 退出</button>' : '') +
-        '<span class="brand-mini">◆ N長1短 online</span>' +
-      '</div>' +
-      '<div class="topbar-right">' +
-        '<button type="button" class="btn subtle tb-btn" data-action="open-guide" data-key="guide-top"><span aria-hidden="true">🔰</span><span class="tb-label"> 遊び方</span></button>' +
-        '<button type="button" class="sound-btn tb-btn ' + (SFX.enabled ? '' : 'off') + '" aria-pressed="' + SFX.enabled + '" data-action="toggle-sound"><span aria-hidden="true">' + (SFX.enabled ? '🔊' : '🔇') + '</span><span class="tb-label"> ' + (SFX.enabled ? '音 ON' : '音 OFF') + '</span></button>' +
-      '</div>';
+  // 1台版と同じ部品（js/ui/parts.js）。部屋の中のスマホ幅では題字を読み上げだけにする（ui.css）
+  const html = topbarInner({
+    back: S.screen !== "title" ? { action: "leave", label: "退出" } : null,
+    brandHtml: "◆ N長1短 online",
+    brandTag: "span",
+    sound: SFX.enabled,
+    guideAttrs: ' data-key="guide-top"'
+  });
+  if (bar.innerHTML !== html) bar.innerHTML = html;
 }
 
 // 部屋の画面の上の帯（再接続中・別のタブで開いている・通信のエラー）。上のバーの中にあるので、下へ送っても見える。
@@ -116,7 +116,7 @@ function updateCue() {
   const edge = app.getBoundingClientRect().bottom - 28;
   // 下にあって見えていない（真ん中より下が隠れている）カードの数
   const n = def.sel ? Array.from(app.querySelectorAll(def.sel)).filter(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 > edge; }).length : 0;
-  const text = "↓ " + (n > 0 ? def.text(n) : cueKind === "settings" ? "設定がまだあります" : "下に続きがあります");
+  const text = "↓ " + (n > 0 ? def.text(n) : cueKind === "settings" ? "設定がまだあります" : "下に続きがあります");   // 1台版と同じ文
   const html = '<span class="more">' + esc(text) + '</span>';
   if (cue.innerHTML !== html) cue.innerHTML = html;
   cue.hidden = false;
@@ -195,7 +195,7 @@ function animateBars() {
 // 残り時間（data-deadline を持つ要素）とマッチングの残り秒数を 0.25 秒ごとに数字だけ書き換える
 function tickTimers() {
   document.querySelectorAll("[data-deadline]").forEach(el => {
-    const n = secondsLeft(Number(el.getAttribute("data-deadline")));
+    const n = secondsLeft(Number(el.getAttribute("data-deadline")), S.view ? S.view.introUntil : 0);
     const num = el.querySelector(".timer-num");
     if (num) num.textContent = n;
     el.classList.toggle("timer-urgent", n !== null && n <= 10);

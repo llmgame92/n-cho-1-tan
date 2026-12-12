@@ -97,6 +97,22 @@ export const SFX = {
       this.tone(n * 2, 0.22, "sine", 0.05, i * 0.045 + 0.02);
     });
   },
+  // テーマ・回戦のカットイン（短いきらめき。1台版と同じ音）
+  cutin() {
+    this.noise(0.18, 0.05, 0, 900);
+    this.tone(523.25, 0.12, "triangle", 0.12, 0.02);
+    this.tone(783.99, 0.14, "triangle", 0.12, 0.1);
+    this.tone(1046.5, 0.22, "sine", 0.1, 0.18);
+  },
+  // N長2短：伏せた短所②をめくる前のドラムロール（1台版と同じ音）
+  suspenseRoll() {
+    for (let i = 0; i < 12; i++) {
+      const t = i * 0.06;
+      this.noise(0.045, 0.05 + i * 0.008, t, 1700 + i * 110);
+      this.tone(110 + i * 8, 0.05, "triangle", 0.05 + i * 0.005, t);
+    }
+    this.tone(220, 0.72, "sawtooth", 0.06, 0, 740);
+  },
   revealImpact() {
     this.tone(110, 0.65, "sine", 0.28, 0, 48);
     this.noise(0.18, 0.14, 0, 900);

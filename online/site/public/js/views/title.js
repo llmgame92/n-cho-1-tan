@@ -3,6 +3,7 @@
 import { CREDIT_URL, IS_OFFICIAL, OFFICIAL_HOST, OFFICIAL_URL, OFFLINE_URL, SELFHOST_URL, TERMS_URL } from "../config.js";
 import { S } from "../state.js";
 import { esc } from "../util.js";
+import * as UI from "../ui/parts.js";
 
 function creditLine() {
   return '<p class="hero-sub credit-line"><span class="app-version"></span>｜非公式ファンメイド版｜原案：たむらかえさん（<a class="link-inherit" href="' + CREDIT_URL + '" target="_blank" rel="noopener noreferrer">どんじゃす #16</a>）</p>';
@@ -25,17 +26,7 @@ export function viewTitle() {
       '<div class="panel community-note">これは有志が立てたサーバーです。運営は公式とは別で、このサーバーの運営者が責任を持ちます。公式サーバーは <a href="' + OFFICIAL_URL + '">' + OFFICIAL_HOST + '</a> です。</div>') +
 
     // はじめての人の入口（遊び方ガイドを開く）と3つの流れの要約
-    '<div class="guide-entry-wrap">' +
-      '<button type="button" class="guide-entry" data-action="open-guide" data-key="guide-title">' +
-        '<span class="ge-icon" aria-hidden="true">🔰</span>' +
-        '<span>はじめての人へ　30秒で分かる遊び方<span class="ge-sub">お題 → 長所を選ぶ → みんなで投票、の3ステップ</span></span>' +
-      '</button>' +
-      '<div class="steps-mini" role="list" aria-label="遊び方の流れ">' +
-        '<div role="listitem"><strong>1</strong>テーマと短所が出る</div>' +
-        '<div role="listitem"><strong>2</strong>許せる長所を選ぶ<br>（少ないほど強い）</div>' +
-        '<div role="listitem"><strong>3</strong>一番許せる人に投票</div>' +
-      '</div>' +
-    '</div>' +
+    UI.guideEntry(' data-key="guide-title"') +
 
     '<div class="panel">' +
       '<div class="setting-group">' +

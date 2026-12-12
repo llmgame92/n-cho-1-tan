@@ -24,8 +24,7 @@ import { checkOnline, postRoom, roomExists } from "./api.js";
 import { render } from "./render.js";
 import { dropDraft, flushDraftNow, restoreDraft } from "./draft.js";
 import { openConfirm } from "./modal.js";
-import { closeCutins, playRoundCutins } from "./cutin.js";
-import { FLIP_MS } from "./views/parts.js";
+import { closeCutins, playReveal, playRoundCutins } from "./cutin.js";
 import { openGuideIfFirstTime } from "./guide.js";
 
 const RETRY_BASE_MS = 500;
@@ -452,53 +451,61 @@ function onState(v) {
   if (S.deckSent && v.deck && v.deck.shared) { S.deckInput = ""; S.deckSent = null; }   // 読み込めたので入力欄を空にする
   resetReconn();
   const changed = prev !== v.status || prevRound !== v.round;
-  let cutin = false;
+  let cutin = 0;     // カットインを出す残りの時間（0 = 出さない）
+  let reveal = 0;    // N長2短の短所②をめくる演出の残りの時間（0 = 出さない）
   if (changed) {
     announce(phaseText(v, prev));
     if (v.status === "select") { S.sel = []; S.jokerText = ""; }
     if (v.status === "vote") S.votePick = null;
+    S.revealHold = 0;
     closeCutins();
-    cutin = v.status === "select" && shouldCutin(v, prev);
+    cutin = v.status === "select" ? introLeft(v, prev === "custom" || prev === "tally") : 0;
+    reveal = v.status === "vote" && v.flaws && v.flaws.hasHidden ? introLeft(v, prev === "select") : 0;
     if (v.status === "custom") S.custom = blankCustom();
-    if (v.status === "lobby" || v.status === "custom") { S.flipRound = 0; S.barsShown = ""; }
-    // 投票の段に入った瞬間：N長2短の2枚目をめくる動き・JOKER を含む回答のきらきらを、その段の始めの少しのあいだだけ付けて描く
+    if (v.status === "lobby" || v.status === "custom") S.barsShown = "";
+    // 投票の段に入った瞬間：JOKER を含む回答のきらきらを、その段の始め（めくる演出の後）の少しのあいだだけ付けて描く
     if (v.status === "vote" && prev === "select") {
-      if (v.flaws && v.flaws.hasHidden) { S.flipRound = v.round; S.flipUntil = Date.now() + FLIP_MS; }
-      S.jokerUntil = hasJokerAnswer(v) ? Date.now() + JOKER_GLOW_MS : 0;
-      // 動きの印（flip-reveal・joker-reveal）を、終わったあとの描き直しで外す（次の state が来なくても）
-      const later = Math.max(S.flipUntil, S.jokerUntil) - Date.now();
+      S.jokerUntil = hasJokerAnswer(v) ? Date.now() + reveal + JOKER_GLOW_MS : 0;
+      // 動きの印（joker-reveal）を、終わったあとの描き直しで外す（次の state が来なくても）
+      const later = S.jokerUntil - Date.now();
       if (later > 0) setTimeout(() => { if (S.view && S.view.status === "vote") render(); }, later + 50);
     }
+    // めくる演出のあいだは、上の段の短所②を裏のまま描く（views/parts.js の gameTop）
+    if (reveal) S.revealHold = v.round;
     // 前の段階の下書きは送らない。サーバーに下書きがあれば（読み込み直した直後など）入力欄と選択へ戻す
     dropDraft();
     restoreDraft(v);
     if (inGame()) guardBack(); else releaseBack();
-    if (!cutin) playPhaseFx(v, prev);   // カットインを出すときは、カットインが音を鳴らす
+    if (!cutin) playPhaseFx(v, prev, reveal);   // カットイン・めくる演出を出すときは、演出が音を鳴らす
     scrollTop();
   }
   S.lastStatus = v.status;
   S.lastRound = v.round;
   render();
-  if (cutin) playRoundCutins(v, prev === "custom" || Number(v.round) === 1);
+  if (cutin) playRoundCutins(v, prev === "custom" || Number(v.round) === 1, cutin);
+  if (reveal) {
+    const round = v.round;
+    playReveal(v, reveal, () => { if (S.revealHold === round) { S.revealHold = 0; render(); } });
+  }
   // 招待 URL から入った人には、名前を入れて部屋に入った後（ロビー）で遊び方ガイドを1回だけ出す
   if (S.cameByInvite && v.status === "lobby") { S.cameByInvite = false; openGuideIfFirstTime(); }
   if (wasReconnecting) showToast("つながりました");
 }
 
-// テーマ・回戦のカットインを出すか。このページで前の段階（自作カード・開票）から見ていた人にだけ、段階が始まった直後に出す。
-// 途中から入り直した人・開き直した人（前の段階を見ていない・始まってから時間がたっている）には出さない。
-// 同じ回で二度は出さない（つなぎ直しで同じ state がもう一度届いても）
-const CUTIN_FRESH_MS = 4000;
-const cutinShown = new Set();
-function shouldCutin(v, prev) {
-  if (prev !== "custom" && prev !== "tally") return false;
-  const sec = Number(v.settings && v.settings.selectSec) || 0;
-  const startedAt = Number(v.deadline) - sec * 1000;
-  if (!sec || !v.deadline || serverNow() - startedAt > CUTIN_FRESH_MS) return false;
-  const key = v.code + "/" + v.round + "/" + v.deadline;
-  if (cutinShown.has(key)) return false;
-  cutinShown.add(key);
-  return true;
+// 段階の始めの演出（テーマ・回戦のカットイン、N長2短の短所②をめくる演出）を出すか。出すなら残りの時間（ミリ秒）、出さないなら 0。
+// サーバーは演出の終わり（state の introUntil）まで締め切りの時計を止めている。その時刻より前に、このページで
+// 前の段階から見ていた人（fromPrev）にだけ出す。途中から入り直した人・開き直した人（前の段階を見ていない）には出さない。
+// 同じ段階で二度は出さない（つなぎ直しで同じ state がもう一度届いても）
+const INTRO_MIN_MS = 300;
+const introShown = new Set();
+function introLeft(v, fromPrev) {
+  if (!fromPrev) return 0;
+  const left = Number(v.introUntil) - serverNow();
+  if (!v.introUntil || left < INTRO_MIN_MS) return 0;
+  const key = v.code + "/" + v.round + "/" + v.status + "/" + v.introUntil;
+  if (introShown.has(key)) return 0;
+  introShown.add(key);
+  return left;
 }
 
 // 投票の段の回答に JOKER のカードがあるか
@@ -523,16 +530,15 @@ function phaseText(v, prev) {
   return "";
 }
 
-function playPhaseFx(v, prev) {
+function playPhaseFx(v, prev, reveal) {
   try {
     if (v.status === "custom") SFX.select();
     else if (v.status === "select") SFX.submit();
     else if (v.status === "vote") {
       const joker = prev === "select" && hasJokerAnswer(v);
-      if (v.flaws.hasHidden) { SFX.revealImpact(); FX.flash("crimson"); FX.shakeScreen(); }
-      else if (!joker) SFX.select();
-      // JOKER は選んだ瞬間には音も演出も出さない（同じ部屋の人に分かってしまうため。actions.js）。全員の回答が並んだここで出す
-      if (joker) setTimeout(() => { SFX.joker(); FX.sparkleJoker(document.querySelector(".vote-pick .chipg.joker")); }, v.flaws.hasHidden ? 750 : 0);
+      if (!reveal && !joker) SFX.select();   // めくる演出を出すときは、演出が音を鳴らす
+      // JOKER は選んだ瞬間には音も演出も出さない（同じ部屋の人に分かってしまうため。actions.js）。全員の回答が並んだここで出す（めくる演出の後）
+      if (joker) setTimeout(() => { SFX.joker(); FX.sparkleJoker(document.querySelector(".vote-pick .chipg.joker")); }, reveal || 0);
     } else if (v.status === "tally") {
       if (v.voting && v.voting.winnerId === v.youId) { SFX.roundWin(); FX.confetti(70); }
       else if (v.voting && v.voting.winnerId) SFX.roundWin();

@@ -1,8 +1,9 @@
-// N長1短 online の画面: 画面の部品（回戦の帯・テーマの札・短所・点数・カードのチップ・残り時間・ヒントなど）。
+// N長1短 online の画面: 画面の部品。1台版と同じ役割の部品は js/ui/parts.js（正本は shared/ui/parts.js）で作り、ここはサーバーの state を渡す形にするだけ。
 // サーバーから届いた文字は esc()、数字は Number() を通してから HTML に入れる。
 
 import { esc } from "../util.js";
 import { S } from "../state.js";
+import * as UI from "../ui/parts.js";
 
 export function timerHtml(deadline, label) {
   if (!deadline) return "";
@@ -43,43 +44,42 @@ export function segBtn(enabled, active, setting, value, label) {
     (enabled ? ' data-action="set-setting" data-setting="' + esc(setting) + '" data-value="' + esc(value) + '"' + busyAttr("settings") : ' disabled') + '>' + esc(label) + '</button>';
 }
 
-// テーマ（ポジション）の札。短所のカードの中に付けて、選ぶ基準として見せ続ける
-export function themeChip(pos) {
-  if (!pos) return "";
-  return '<span class="theme-chip"><span aria-hidden="true">' + esc(pos.icon) + '</span> テーマ：' + esc(pos.name) + '</span>';
-}
-
-// 上の固定の段の「第N回戦／全3回戦」と3つの目盛り（済んだ回・今の回・残り）、いまの段と残り秒数
-export function roundStrip(v, phase, timer) {
+// 上の固定の段：回戦の帯＋テーマの行＋短所のカード（1台版と同じ部品。js/ui/parts.js）
+//   phase：今の段の名前／timer：残り秒数（timerHtml）／withFlaws：短所のカードを出すか（最終結果では出さない）
+// N長2短の2枚目は、サーバーがめくった（投票の段）あとでも、めくる演出（cutin.js）を見せているあいだは裏のまま描く（S.revealHold）
+export function gameTop(v, phase, timer, withFlaws = true) {
   const round = Number(v.round) || 0;
   const max = Number(v.maxRounds) || 3;
-  let dots = "";
-  for (let i = 1; i <= max; i++) dots += '<i class="' + (i < round || v.status === "final" ? 'done' : i === round ? 'on' : '') + '"></i>';
-  const title = v.status === "final"
-    ? '<p class="round-now">最終結果<small>／全' + max + '回戦</small></p>'
-    : '<p class="round-now">第' + round + '回戦<small>／全' + max + '回戦</small></p>';
+  const final = v.status === "final";
+  const two = v.settings.rule === "blackjack" || !!(v.flaws && v.flaws.hasHidden);
+  const open = !!(v.flaws && v.flaws.hidden) && S.revealHold !== v.round;
   return (
-    '<div class="round-strip">' +
-      '<div class="round-main">' + title + (phase ? '<p class="phase-name">' + esc(phase) + '</p>' : '') + '</div>' +
-      '<div class="round-side"><div class="round-dots" aria-hidden="true">' + dots + '</div>' + (timer || '') + '</div>' +
-    '</div>'
+    UI.roundStrip({
+      titleHtml: final ? "最終結果" : "第" + round + "回戦",
+      subHtml: "／全" + max + "回戦",
+      phaseHtml: esc(phase),
+      dots: { max, round, final },
+      timerHtml: timer
+    }) +
+    UI.themeRow(v.position) +
+    (withFlaws && v.flaws ? UI.flawCards({
+      visible: v.flaws.visible,
+      visibleBy: v.flaws.visibleBy,
+      two,
+      open,
+      hidden: open ? v.flaws.hidden : "",
+      hiddenBy: open ? v.flaws.hiddenBy : null
+    }) : "")
   );
 }
 
 // 真ん中の段の先頭に出す「初回だけのヒント」。× で消える（actions.js の closeHint）
 export function coachHtml(kind, html) {
-  return (
-    '<div class="coach">' +
-      '<button type="button" class="x" data-action="close-hint" data-kind="' + esc(kind) + '" aria-label="ヒントを閉じる">×</button>' +
-      html +
-    '</div>'
-  );
+  return UI.coach(html, ' data-action="close-hint" data-kind="' + esc(kind) + '"');
 }
 
 // 下の固定の段：提出した後の表示（押せない）
-export function barStatus(text) {
-  return '<p class="bar-status">' + esc(text) + '</p>';
-}
+export const barStatus = UI.barStatus;
 
 // 送った操作の結果を待っているあいだは押しても何もしない（二度押しを防ぐのは actions.js の sendOnce）。
 // disabled にするとキーボードのフォーカスが外れて見出しへ飛ぶので、aria-disabled と aria-busy で伝える
@@ -93,72 +93,16 @@ export function screenH1(text, visible) {
 
 export function byTag(by) { return by ? '<span class="by-tag">✍️ ' + esc(by) + ' 作</span>' : ''; }
 
-// 短所のカード。上の固定の段では小さい形（flaw-compact）にし、テーマの札を付ける（withTheme）。
-// N長2短の2枚目：めくられた（投票の段階になった）直後の FLIP_MS のあいだは、裏から表へ回る動き（flip-reveal。online.css）を付けて描く。
-//   以前は「裏向きで描いて、次の描画で flipped を足す」形だったが、すぐに次の state が届いて描き直されると、
-//   動きの途中の要素が捨てられて、めくる動きが見えなかった。いまは、その間に何度描き直しても同じ HTML になるようにして、
-//   上の固定の段（render.js）は HTML が変わらないかぎり作り直さないので、動きが最後まで見える
-export const FLIP_MS = 900;
-export function flawsHtml(v, withTheme) {
-  const bj = v.settings.rule === "blackjack";
-  const open = !!v.flaws.hidden;
-  const revealing = open && S.flipRound === v.round && Date.now() < S.flipUntil;
-  return (
-    '<div class="flaw-grid">' +
-      '<div class="flaw-card' + (withTheme ? ' flaw-compact' : '') + '">' +
-        (withTheme ? themeChip(v.position) : '') +
-        '<div class="flaw-kicker">短所 ' + (bj ? '①' : '') + '</div>' +
-        '<div class="flaw-text">' + esc(v.flaws.visible) + '</div>' + byTag(v.flaws.visibleBy) +
-      '</div>' +
-      (bj ? (
-        '<div class="flip-wrap">' +
-          '<div class="flip-inner' + (open ? ' flipped' : '') + (revealing ? ' flip-reveal' : '') + '">' +
-            '<div class="flip-face flip-front"' + (open ? ' aria-hidden="true"' : '') + '>' +
-              '<div class="flip-front-title">◆ 短所 ②（裏向き） ◆</div>' +
-              '<div class="flip-front-sub">全員の提出後にオープン</div>' +
-            '</div>' +
-            '<div class="flip-face flip-back">' +
-              '<div class="flaw-kicker">短所 ②（オープン）</div>' +
-              '<div class="flaw-text">' + esc(v.flaws.hidden || "") + '</div>' + byTag(v.flaws.hiddenBy) +
-            '</div>' +
-          '</div>' +
-        '</div>'
-      ) : '') +
-    '</div>'
-  );
-}
-
+// 参加者のチップ（1台版と同じ部品）。flagFn(p) は状態の札（UI.flag の種類）を返す
 export function scoreStrip(v, flagFn) {
-  return (
-    '<div class="score-strip">' +
-      v.players.map(p => (
-        '<div class="score-chip ' + (p.id === v.youId ? 'active' : '') + '">' +
-          '<strong class="score-name">' + esc(p.name) + '</strong>' +
-          '<span class="score-flag">' + (flagFn ? flagFn(p) : '') + (!p.isAI && !p.connected ? ' <span class="muted">（切断中）</span>' : '') + '</span>' +
-          '<strong class="gold-text">' + Number(p.score) + 'pt</strong>' +
-        '</div>'
-      )).join("") +
-    '</div>'
-  );
+  return UI.scoreStrip(v.players.map(p => ({
+    name: p.name,
+    score: p.score,
+    active: p.id === v.youId,
+    flagHtml: flagFn ? UI.flag(flagFn(p)) : "",
+    noteHtml: !p.isAI && !p.connected ? ' <span class="muted">（切断中）</span>' : ""
+  })));
 }
 
-export function chipHtml(c) {
-  return '<span class="chip ' + (c.j ? 'joker' : '') + '">' + (c.j ? '👑 ' : '') + esc(c.t) + (c.by ? ' <small class="by-inline">✍️' + esc(c.by) + '</small>' : '') + '</span>';
-}
-
-export function presCard(p, v, extra) {
-  const sel = p.selected || [];
-  const hasContra = sel.some(c => c.contra);
-  return (
-    '<div>' +
-      '<div class="pres-head">' +
-        '<strong class="pres-name">' + esc(p.name) + (p.id === v.youId ? ' <span class="muted">（自分）</span>' : '') + '</strong>' +
-        '<span class="pill ivory">' + sel.length + '枚</span>' +
-      '</div>' +
-      '<div class="chip-list">' + (sel.length ? sel.map(chipHtml).join("") : '<span class="muted-dark">' + (p.passed ? 'パス（出せるカードなし）' : 'カードなし') + '</span>') + '</div>' +
-      (p.timedOut ? '<span class="muted-dark timeout-note">⏱ 時間切れ（' + (p.usedDraft ? '選びかけの下書きを出しました' : 'CPU が代わりに選びました') + '）</span>' : '') +
-      (hasContra ? '<span class="contra-stamp">⚠️ 矛盾発生！</span>' : '') +
-      (extra || '') +
-    '</div>'
-  );
-}
+// サーバーのカード（{ t, by, j }）を部品のカード（{ text, by, joker }）へ
+export const cardOf = c => ({ text: c.t, by: c.by, joker: !!c.j });

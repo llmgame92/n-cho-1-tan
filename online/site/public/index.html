@@ -8,6 +8,7 @@
   <title>N長1短 online（非公式ファンメイド版）</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="online.css">
+  <link rel="stylesheet" href="ui.css">
 </head>
 <body>
   <canvas id="fx-canvas" aria-hidden="true"></canvas>
@@ -15,8 +16,8 @@
   <header id="topbar" class="topbar"><div id="topbar-inner" class="topbar-inner"></div><div id="conn-strip" class="conn-strip" hidden></div></header>
   <div id="fixed-top" class="fixed-top" hidden></div>
   <main id="app" class="container"></main>
-  <div id="scroll-cue" class="scroll-cue" aria-hidden="true" hidden></div>
-  <div id="sticky-bar" class="sticky-bar" hidden></div>
+  <div id="scroll-cue" class="more-fade" aria-hidden="true" hidden></div>
+  <div id="sticky-bar" class="sticky-bar action-bar" hidden></div>
   <!-- テーマ・回戦のカットイン（js/cutin.js）。文は読み上げ（#sr-live）にも流すので、ここは読み上げから外す -->
   <div id="cutin" class="cutin" aria-hidden="true" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -54,19 +55,16 @@
     <button type="button" class="btn primary block" data-action="close-rules">閉じる</button>
   </dialog>
 
-  <!-- 遊び方ガイド（紙芝居4枚。中身は js/guide.js が描く）。ボタンは枠の下に固定 -->
-  <dialog id="guide-modal" class="modal-box guide-box guide-card" aria-label="遊び方ガイド">
-    <div class="guide-head">
-      <p class="guide-step" id="guide-step">STEP 1 / 4</p>
-      <button type="button" class="x" data-action="close-guide" aria-label="遊び方ガイドを閉じる">×</button>
-    </div>
-    <div class="guide-body" id="guide-body"></div>
-    <div class="guide-foot">
-      <div class="dots" id="guide-dots" aria-hidden="true"></div>
-      <div class="guide-btns">
-        <button type="button" class="btn" data-action="guide-prev">戻る</button>
-        <button type="button" class="btn primary" data-action="guide-next">次へ</button>
+  <!-- 遊び方ガイド（紙芝居4枚。中身は js/guide.js が js/ui/parts.js の部品で描く）。見出しと下のボタンは固定で、#guide-body だけスクロールする。
+       1台版と同じ枠（shared/ui/ui.css の .guide-dialog） -->
+  <dialog id="guide-modal" class="guide-dialog" aria-labelledby="guide-heading">
+    <div class="guide-card">
+      <div class="guide-head">
+        <h2 id="guide-heading" class="guide-heading">🔰 遊び方ガイド</h2>
+        <button type="button" class="x" data-action="close-guide" aria-label="遊び方ガイドを閉じる">×</button>
       </div>
+      <div class="guide-body" id="guide-body"></div>
+      <div class="guide-foot" id="guide-foot"></div>
     </div>
   </dialog>
 
