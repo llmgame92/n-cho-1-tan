@@ -19,7 +19,7 @@
 .by-tag { display: inline-block; margin-top: 6px; font-size: 0.6875rem; font-weight: 800; color: #7a5c12; background: rgba(212,175,55,0.14); border-radius: 6px; padding: 1px 6px; }
 .flaw-card .by-tag, .flip-back .by-tag { color: var(--crimson-dark); background: rgba(158,42,43,0.1); }
 .card-btn.blocked .by-tag { color: var(--gold-light); }
-.by-inline { font-size: 0.625rem; opacity: 0.75; }
+.by-inline { font-size: 0.625rem; font-weight: 700; }
 .ok-mark { color: #4cd18b; font-weight: 900; }
 .pres-card.my-vote { outline: 2px solid var(--gold); }
 .vote-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 7px; font-size: 0.7812rem; }
@@ -181,3 +181,6 @@ input { min-height: 44px; }
 /* 選んでコピーする欄（LAN の http など、クリップボードが使えないとき） */
 .manual-copy { max-width: 420px; margin: 12px auto 0; text-align: left; }
 .manual-copy input { text-transform: none; letter-spacing: normal; font-size: max(16px, 1rem); }
+/* 送った操作の結果を待っているあいだ（aria-busy。押しても何もしない） */
+.btn[aria-busy="true"], .seg-btn[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+.btn[aria-busy="true"]:active { transform: none; }

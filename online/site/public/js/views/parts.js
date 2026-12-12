@@ -39,8 +39,10 @@ export function positionBanner(pos) {
   );
 }
 
-// 送った操作の結果を待っているあいだはボタンを押せなくする（二度押しを防ぐ。actions.js の sendOnce）
-export function busyAttr(key) { return S.pending[key] ? ' disabled aria-busy="true"' : ''; }
+// 送った操作の結果を待っているあいだは押しても何もしない（二度押しを防ぐのは actions.js の sendOnce）。
+// disabled にするとキーボードのフォーカスが外れて見出しへ飛ぶので、aria-disabled と aria-busy で伝える
+const BUSY = ' aria-disabled="true" aria-busy="true"';
+export function busyAttr(key) { return S.pending[key] ? BUSY : ''; }
 
 // 各画面の見出し（h1）。visible でなければ読み上げだけ。フォーカスの戻り先にもなる（render.js）
 export function screenH1(text, visible) {

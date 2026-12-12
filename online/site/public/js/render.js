@@ -68,7 +68,7 @@ function renderStickyBar() {
     bar.innerHTML =
       '<div class="sticky-bar-inner">' +
         '<span class="pill">選択中：' + S.sel.length + '枚</span>' +
-        '<button type="button" class="btn primary sticky-submit" data-action="submit-selection"' + (S.pending.select ? ' disabled aria-busy="true"' : '') + '>この' + S.sel.length + '枚で決定する</button>' +
+        '<button type="button" class="btn primary sticky-submit" data-action="submit-selection"' + (S.pending.select ? ' aria-disabled="true" aria-busy="true"' : '') + '>この' + S.sel.length + '枚で決定する</button>' +
       '</div>';
   } else {
     bar.hidden = true;
@@ -90,6 +90,7 @@ const REDRAWN = ["topbar-inner", "conn-strip", "app", "sticky-bar"];
 function inRedrawn(el) { return !!el && REDRAWN.some(id => { const r = document.getElementById(id); return r && r.contains(el); }); }
 
 // 入力中に書き換えるとフォーカスと変換が消えるので、変換中は描き直しを後回しにし、フォーカスと選択範囲を戻す
+let renderedScreen = "";   // 前に描いた画面（段階と回まで）。S は render() を呼ぶ前に書き換わっているので、ここで覚えて比べる
 export function render() {
   if (S.composing) { S.renderPending = true; return; }
   const active = document.activeElement;
@@ -98,7 +99,6 @@ export function render() {
   const isText = had && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
   const selStart = isText ? active.selectionStart : null;
   const selEnd = isText ? active.selectionEnd : null;
-  const screenBefore = S.screen + "/" + (S.view ? S.view.status + S.view.round : "");
 
   renderTopbar();
   renderConnStrip();
@@ -115,7 +115,16 @@ export function render() {
   b.round = S.view ? String(Number(S.view.round) || 0) : "";
   b.conn = S.screen === "room" ? S.connState : "";
 
-  if (!had) return;
+  const screen = S.screen + "/" + (S.view ? S.view.status + S.view.round : "");
+  const screenChanged = renderedScreen !== "" && screen !== renderedScreen;   // 開いた直後（1回目）は移さない
+  renderedScreen = screen;
+  const h = document.querySelector("#app h1");
+  if (!had) {
+    // フォーカスがどこにも無い（Safari はボタンを押してもフォーカスしない）まま画面が変わった：その画面の見出しへ
+    const now = document.activeElement;
+    if (h && screenChanged && (!now || now === document.body)) focusQuietly(h);
+    return;
+  }
   const el = findByKey(key);
   if (el && !el.disabled) {
     focusQuietly(el);
@@ -123,9 +132,7 @@ export function render() {
     return;
   }
   // 押したボタンが無くなった（提出した・段階が進んだ）：その画面の見出しへ移す（読み上げの位置を見失わない）
-  const screenAfter = S.screen + "/" + (S.view ? S.view.status + S.view.round : "");
-  const h = document.querySelector("#app h1");
-  if (h && (screenAfter !== screenBefore || document.activeElement === document.body)) focusQuietly(h);
+  if (h && (screenChanged || document.activeElement === document.body)) focusQuietly(h);
 }
 
 // 開票バーの長さ（幅だけは CSSOM で入れる。CSP の style-src に触れない）。
