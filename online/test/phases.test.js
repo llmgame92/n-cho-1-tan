@@ -385,3 +385,12 @@ test("L12：外した人の合言葉（の SHA-256）は KICK_BAN_MAX 件まで�
   assert.equal(isBanned(st, "h0"), false);
   assert.equal(isBanned(st, "h" + (KICK_BAN_MAX + 4)), true);
 });
+
+test("見えない文字：「ホスト」とソフトハイフン付きの「ホスト」は同じ名前として重なりを判定する", () => {
+  const st = createRoom({ code: "ABCDE", mode: "room", now: T0 });
+  const a = addPlayer(st, { name: "ホスト" });
+  const b = addPlayer(st, { name: "ホスト­" });
+  assert.equal(a.name, "ホスト");
+  assert.equal(b.name, "ホスト2", "見えない文字を消してから重なりを判定する");
+  assert.equal(renamePlayer(st, b.id, "ㅤホスト\u{e0041}", T0), "同じ名前の人がいます");
+});

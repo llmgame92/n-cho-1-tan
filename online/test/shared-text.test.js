@@ -112,3 +112,15 @@ test("cleanMultiline：改行を残し、行ごとに cleanText と同じ掃除�
   assert.equal(cleanMultiline("😀".repeat(100), 80), "😀".repeat(80));
   assert.equal(cleanMultiline(null, 80), "");
 });
+
+test("cleanText：Default_Ignorable の見えない文字（ソフトハイフン・ハングルの埋め字・タグ文字など）を NFKC の前後どちらでも消す", () => {
+  assert.equal(cleanText("死­ね", 10), "＊＊", "ソフトハイフンを挟んでも伏せ字になる");
+  for (const ch of ["­", "͏", "؜", "ᅟ", "ᅠ", "ㅤ", "ﾠ", "\u{e0001}", "\u{e0041}", "\u{e007f}", "᠎", "️", "⁤"]) {
+    assert.equal(cleanText("し" + ch + "ね", 10), "＊＊", "U+" + ch.codePointAt(0).toString(16));
+    assert.equal(cleanText("ホスト" + ch, 12), "ホスト", "U+" + ch.codePointAt(0).toString(16));
+    assert.equal(cleanText(ch.repeat(5), 12), "", "見えない文字だけの名前は空になる");
+  }
+  // NFKC で見えない文字に変わるもの（U+3164・U+FFA0 は NFKC で U+1160 になる）も残らない
+  assert.equal("ㅤ".normalize("NFKC"), "ᅠ");
+  assert.equal(cleanText("ﾎｽﾄﾠ", 12), "ホスト");
+});
