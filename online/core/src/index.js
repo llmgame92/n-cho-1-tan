@@ -7,10 +7,10 @@
 //   GET  /api/admin/inbox       受付箱を読む（運営者用）。Authorization: Bearer <ADMIN_TOKEN> が一致しないと 403
 //   POST /api/admin/delete      受付箱から1件消す（運営者用）。同上
 //                               ADMIN_TOKEN は wrangler secret（手元は .dev.vars）で渡し、リポジトリには無い。未設定なら常に 403
-//   GET  /api/match (WebSocket) ランダムマッチの待ち合わせ → matchmaker.js
+//   GET  /api/match (WebSocket) ランダムマッチの待ち合わせ → matchmaker.js（名前は hello で受け取る）
 //   POST /api/rooms             部屋を作る（コードはサーバーが決める）→ room.js /init
 //   GET  /api/rooms/<コード>      部屋があるか・人数 → room.js /info（コードの形は codes.js の isRoomCode で確かめる。違えば 400）
-//   GET  /api/rooms/<コード>/ws   部屋の WebSocket → room.js /ws（以降のメッセージの検証は room.js と game.js）
+//   GET  /api/rooms/<コード>/ws   部屋の WebSocket → room.js /ws（合言葉と名前は hello で受け取る。以降のメッセージの検証は room.js と game.js）
 //   それ以外                     404
 // Durable Objects の無料枠を超えると呼び出しが例外になるので、そのときは 503 {"ok":false,"error":"capacity"} を返す。
 import { newRoomCode, isRoomCode } from "./codes.js";
@@ -68,7 +68,7 @@ export default {
     }
 
     if (url.pathname === "/api/match") {
-      try { return await env.MATCH.get(env.MATCH.idFromName("global")).fetch(request); } catch (e) { return busy(); }
+      try { return await env.MATCH.get(env.MATCH.idFromName("global")).fetch(new Request("https://match/ws", request)); } catch (e) { return busy(); }
     }
 
     if (url.pathname === "/api/rooms" && request.method === "POST") {
@@ -88,9 +88,8 @@ export default {
       if (!isRoomCode(code)) return Response.json({ error: "コードの形が違います" }, { status: 400 });
       const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
       if (m[2]) {
-        const inner = new URL("https://room/ws");
-        inner.search = url.search;
-        try { return await stub.fetch(new Request(inner, request)); } catch (e) { return busy(); }
+        // 合言葉と名前は URL に載せず、つないだ後の hello で受け取る（docs/PROTOCOL.md）。クエリは渡さない
+        try { return await stub.fetch(new Request("https://room/ws", request)); } catch (e) { return busy(); }
       }
       try { return await stub.fetch("https://room/info"); } catch (e) { return busy(); }
     }
