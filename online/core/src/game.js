@@ -16,27 +16,9 @@ export const DEFAULT_SETTINGS = { rule: "normal", joker: false, selectSec: 90, v
 // ---------------------------------------------------------------------------
 // 入力の掃除（名前・自作カード・JOKER の文）
 // ---------------------------------------------------------------------------
-const NG_WORDS = [
-  "死ね", "しね", "殺す", "ころす", "ちんこ", "ちんちん", "まんこ", "セックス", "レイプ", "強姦",
-  "きちがい", "キチガイ", "ガイジ", "かたわ", "チョン", "支那", "sex", "fuck", "shit", "nigger", "ニガー"
-];
-const URL_RE = /(https?:\/\/|www\.)\S*|\b[\w-]+\.(com|net|org|jp|io|me|ly|gg|xyz)\b\S*/gi;
-
-export function cleanText(raw, maxLen) {
-  let s = String(raw == null ? "" : raw).normalize("NFKC");
-  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "");
-  s = s.replace(URL_RE, "");
-  s = s.replace(/\s+/g, " ").trim();
-  const lower = s.toLowerCase();
-  for (const w of NG_WORDS) {
-    let idx = lower.indexOf(w.toLowerCase());
-    while (idx >= 0) {
-      s = s.slice(0, idx) + "＊".repeat(w.length) + s.slice(idx + w.length);
-      idx = s.toLowerCase().indexOf(w.toLowerCase(), idx + w.length);
-    }
-  }
-  return Array.from(s).slice(0, maxLen).join("");
-}
+// 人が入れた文の掃除（cleanText）は text.js へ移した。ここからも使えるように出し直す
+import { cleanText } from "./text.js";
+export { cleanText };
 
 // ---------------------------------------------------------------------------
 // 共通
