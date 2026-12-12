@@ -67,24 +67,34 @@ core の Worker は公開 URL を持たず（`core/wrangler.jsonc` の `workers_
 README.md                       このファイル
 SECURITY.md                     セキュリティに関わる事実のまとめ（コードの場所つき）
 scripts/verify-deploy.sh        公開中のサイトの画面のファイルが、このリポジトリと同じかを SHA-256 で確かめる
+scripts/sync-shared.mjs         shared/ を2か所（下の js/shared/ と online/core/src/shared/）へ写す。--check で写しが同じか確かめる
+scripts/sync-shared.json        写す先の一覧
+scripts/serve-static.mjs        手元の確認用の静的サーバー（127.0.0.1 だけ。_headers の CSP などを本番と同じに付ける）
+shared/                         両方の版で使うものの正本（ここだけを直し、sync-shared.mjs で写す）
+  cards.js                      カードのデータ（ポジション・短所・長所・矛盾の組・CPU 用の語）
+  deckcode.js                   デッキ編集の形の正規化と、共有デッキのコード（#deck=）の作成・読み込み
+  text.js                       HTML エスケープ esc() と入力の掃除 cleanText()（制御文字・方向制御・ゼロ幅文字・URL・NG ワード）
+  limits.js                     共有デッキの上限（コードの長さ・展開後の大きさ・追加枚数・1枚の字数）
+  package.json                  shared/ を Node から ES modules として読むためだけのもの
+local/package.json              local/public/js を Node のテスト（online/test）から import するためだけのもの（"type": "module"）
 local/public/                   1台で遊ぶ版（このフォルダをそのまま静的配信する）
-  index.html                    画面の骨組み・ルール説明・デッキ編集の枠。下の CSS と JS を読み込む
+  index.html                    画面の骨組み・ダイアログ（ルール説明・デッキ編集・確認・コピー）。インラインのスクリプト・style 属性・onclick は無い
   style.css                     見た目
-  _headers                      Cloudflare Pages の応答ヘッダ（検索に出さない）
-  js/                           ふつうの <script> として index.html から次の順に読み込む（関数と変数はページ全体で共有）
-    sfx.js                      効果音（Web Audio API でその場で合成。音声ファイルは使わない）
-    fx.js                       演出（紙吹雪・光の粒・フラッシュ・画面の揺れ）
-    data.js                     カードのデータ（ポジション・短所・長所・矛盾の組など）
-    util.js                     小道具（シャッフル・HTML エスケープ esc()・トースト・コピー・ルール説明の開閉）
-    deck.js                     デッキ編集と、デッキを URL（#deck=）で共有する仕組み。localStorage に保存
-    state.js                    ゲームの状態
-    cpu.js                      CPU の考え方
-    solo.js                     ソロモードの進行・結果の画像づくり・X への投稿文
-    multi.js                    対戦モード（1台を回して遊ぶ）の進行
-    render.js                   共通の画面部品と描画・タイトル画面
-    views-solo.js               ソロモードの画面
-    views-multi.js              対戦モードの画面
-    main.js                     起動
+  _headers                      Cloudflare Pages の応答ヘッダ（CSP・nosniff・Referrer-Policy・Permissions-Policy・検索に出さない）
+  js/                           ES modules（main.js が入口）
+    main.js                     起動と、画面の操作の受け付け（document への委譲。ボタンは data-action で区別する）
+    state.js                    ゲームの状態（state 1つ）と定数
+    rules.js                    ゲームの決まり（純粋な関数：手札・矛盾・必要な枚数・名前の既定値・順位・集計・投稿文）
+    cpu.js                      CPU の考え方（出すカード・JOKER の文・投票）
+    solo.js / multi.js          ソロモード / 対戦モード（1台を回して遊ぶ）の進行
+    deck.js                     デッキ編集と、デッキを URL（#deck=）で共有する仕組み
+    storage.js                  localStorage の読み書き（キーは2つだけ）
+    share-image.js              ソロの結果の画像（canvas）
+    render.js                   描画の土台（画面の切り替え・フォーカス・誤タップ防止・上の帯と下の帯）
+    ui.js                       ダイアログ・トースト・読み上げ・コピー
+    sfx.js / fx.js              効果音（Web Audio API でその場で合成） / 演出（紙吹雪・光の粒・揺れ。「動きを減らす」設定では出さない）
+    views/                      各画面の HTML（title / solo / multi / deck / parts）。文字はすべて esc()、数は Number() を通す
+    shared/                     shared/ の写し（直接は直さない）
 online/                         オンライン版
   README.md                     配布用の手順書（自分で立てる人向け）
   package.json                  npm run dev / test / deploy:core / deploy:site / pack
@@ -97,10 +107,11 @@ online/                         オンライン版
       game.js                   ゲームの進行（純粋な関数）・入力の掃除 cleanText()・各人に見せるもの viewFor()
       matchmaker.js             Matchmaker：ランダムマッチの待ち合わせ
       board.js                  Board：お問い合わせの受付箱と回数制限
-      deckcode.js               共有デッキのコードを読む（大きさ・枚数の上限つき）
+      deckcode.js / text.js     shared/ の deckcode.js・text.js を出し直すだけの薄いファイル（共有デッキのコード・入力の掃除）
+      shared/                   shared/ の写し（直接は直さない）
       codes.js                  部屋コード（5文字）を作る・形を確かめる
       limits.js                 入力の上限・時間の上限の一覧
-      data.js                   カードのデータ（1台版と同じ中身）
+      data.js                   shared/cards.js を出し直すだけの薄いファイル（カードのデータ）
       appid.js                  アプリの名前（/api/health が返す）
   site/                         Cloudflare Pages（画面）
     wrangler.toml               Pages の設定（core へのサービスバインディング CORE）
@@ -133,7 +144,7 @@ online/                         オンライン版
 
 詳しくは [SECURITY.md](SECURITY.md) を見てください。
 
-- **1台で遊ぶ版**は、ページを読み込んだ後はサーバーと通信しません。保存するのはブラウザの localStorage の `n1tan.deck.v1`（デッキ編集の内容）だけです。デッキの共有 URL は中身を URL の `#` の後ろに入れるので、サーバーへは送られません。
+- **1台で遊ぶ版**は、ページを読み込んだ後はサーバーと通信しません。保存するのはブラウザの localStorage の `n1tan.deck.v1`（デッキ編集の内容）と `n1tan.sound.v1`（音の ON/OFF）だけです。デッキの共有 URL は中身を URL の `#` の後ろに入れるので、サーバーへは送られません。
 - **オンライン版**の通信先は、画面を配っている同じサーバーの `/api/*` だけです。
 - オンライン版のサーバーが保存するのは、部屋の状態（名前・手札・自作カード・投票・得点など。誰もつながっていない状態で約20分たつと消える）と、お問い合わせ（運営者が消すまで残る）です。
 - オンライン版のブラウザに保存するのは、名前・部屋に戻るための合言葉・お知らせを閉じた時刻の3つです。
@@ -145,12 +156,19 @@ online/                         オンライン版
 
 ### 1台で遊ぶ版
 
-`local/public` を静的ファイルとして配れば動きます。手元なら例えば次のとおりです。
+`local/public` を静的ファイルとして配れば動きます（ES modules なので file:// で直接開くのでは動きません）。手元では、本番と同じ CSP などのヘッダ（`_headers`）を付けて配る次のサーバーを使ってください。
 
 ```
-cd local/public
-python3 -m http.server 8000
-# ブラウザで http://localhost:8000/ を開く
+node scripts/serve-static.mjs local/public 8000
+# ブラウザで http://127.0.0.1:8000/ を開く
+```
+
+カードのデータ・共有デッキのコード・入力の掃除は `shared/` が正本です。直したら写しを作り直し、テストを流します。
+
+```
+node scripts/sync-shared.mjs          # shared/ を local/public/js/shared/ と online/core/src/shared/ へ写す
+node scripts/sync-shared.mjs --check  # 写しが shared/ と同じか（違えば終了コード 1）
+cd online && npm test                 # 1台版の決まり・CPU・結果画像の並べ方・共有デッキのコードのテストも入っている
 ```
 
 ### オンライン版
