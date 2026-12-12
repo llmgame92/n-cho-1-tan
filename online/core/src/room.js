@@ -260,7 +260,7 @@ export class GameRoom extends DurableObject {
     const connected = new Set(list.map(x => x.a.pid));
     for (const { ws, a } of list) {
       let text;
-      try { text = JSON.stringify(viewFor(this.st, a.pid, connected, now)); }
+      try { text = JSON.stringify(viewFor(this.st, a.pid, connected, now, this.timing)); }
       catch (e) { console.error("room " + this.st.code + ": viewFor で例外", e && e.stack ? e.stack : e); continue; }
       try { ws.send(text); } catch (e) { /* 切断済み */ }
     }

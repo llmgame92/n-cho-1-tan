@@ -9,7 +9,7 @@
   "vars": {
     "MAINTENANCE": "0",
     "DEV_ALLOW_LOCALHOST": "1",
-    "TEST_TIMING": "{\"customMs\":4000,\"selectMs\":4000,\"voteMs\":3000,\"tallyMs\":1500,\"graceMs\":2500,\"hostGraceMs\":3000,\"helloTimeoutMs\":1500,\"idleCloseMs\":5000,\"pairWaitMs\":2500,\"soloWaitMs\":3000,\"draftFlushMs\":300,\"retryMs\":1000}"
+    "TEST_TIMING": "{\"customMs\":4000,\"selectMs\":4000,\"voteMs\":3000,\"tallyMs\":1500,\"themeCutinMs\":400,\"roundCutinMs\":300,\"revealMs\":500,\"graceMs\":2500,\"hostGraceMs\":3000,\"helloTimeoutMs\":1500,\"idleCloseMs\":5000,\"pairWaitMs\":2500,\"soloWaitMs\":3000,\"draftFlushMs\":300,\"retryMs\":1000}"
   },
   "durable_objects": {
     "bindings": [

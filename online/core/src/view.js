@@ -9,6 +9,7 @@
 //   ・誰が誰に投票したか：開票（tally）の段階から。投票中は「投票したか」（voted）だけ
 // 余り手札（leftover）は最後（final）だけ全員に見せる。
 import { VERSION } from "./appid.js";
+import { TIMING } from "./limits.js";
 import { activeFlaws, isContradicting, deckCards, deckShortage, customFlawLimit, customFlawsLeft, maxPick, restRounds } from "./rules.js";
 
 const card = (c, flaws) => ({ t: c.t, by: c.by, j: c.j, contra: !c.j && isContradicting(c.t, flaws) });
@@ -20,7 +21,7 @@ function draftView(d) {
 }
 
 // st：部屋の状態 / pid：受け取る人 / connected：いまつながっている人の ID の集合 / now：サーバーの時刻
-export function viewFor(st, pid, connected, now) {
+export function viewFor(st, pid, connected, now, timing = TIMING) {
   const me = st.players.find(p => p.id === pid) || null;
   const flaws = activeFlaws(st);
   const showSelections = st.status === "vote" || st.status === "tally" || st.status === "final";
@@ -46,6 +47,9 @@ export function viewFor(st, pid, connected, now) {
     round: st.round,
     maxRounds: st.settings.rounds,
     deadline: st.deadline,
+    // 段階の始めの演出（カットイン・めくる演出）が終わる時刻と、演出の長さ。画面はこの時刻まで時計を止め、この長さで演出を出す
+    introUntil: Number(st.introUntil) || 0,
+    cutinMs: { theme: timing.themeCutinMs, round: timing.roundCutinMs, reveal: timing.revealMs },
     position: st.position,
     flaws: {
       visible: st.flaws.visible,

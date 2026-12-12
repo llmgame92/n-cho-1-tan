@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import {
   createRoom, addPlayer, renamePlayer, uniqueName, isReservedName, startCustom, submitCustom, setDraft,
   submitSelection, castVote, advanceIfReady, onDeadline, waitingFor, nobodyCame, hostAwaySince, hostTransferDue,
-  pickHost, resetToLobby, banToken, isBanned, finishCustom
+  pickHost, resetToLobby, banToken, isBanned, finishCustom, introMs
 } from "../core/src/phases.js";
 import { contradictionsOf, isContradicting, customFlawLimit, customFlawsLeft, flawsNeeded, maxPick, restRounds, candidates } from "../core/src/rules.js";
 import { cpuMove, cpuVote } from "../core/src/cpu.js";
 import { viewFor } from "../core/src/view.js";
-import { NAME_MAX_LEN, TIMING, KICK_BAN_MAX, CUSTOM_SEC } from "../core/src/limits.js";
+import { NAME_MAX_LEN, TIMING, KICK_BAN_MAX, CUSTOM_SEC, THEME_CUTIN_SEC, ROUND_CUTIN_SEC, REVEAL_SEC } from "../core/src/limits.js";
 import { STRENGTHS, CONTRADICTIONS } from "../core/src/data.js";
 
 const T0 = 1_700_000_000_000;
@@ -540,4 +540,84 @@ test("パス：候補が1人ならその人の勝ち（投票はできるが、�
   advanceIfReady(st, T0, humans(st));
   assert.equal(st.voting.winnerId, a.id);
   assert.equal(a.score, 1);
+});
+
+// --- 演出の時間を締め切りに足す（カットイン・N長2短のめくる演出）------------------------------
+test("演出：カットインと短所②をめくる演出の長さは limits.js の定数（テーマ5秒・回戦5秒・めくる5秒）", () => {
+  assert.equal(THEME_CUTIN_SEC, 5);
+  assert.equal(ROUND_CUTIN_SEC, 5);
+  assert.equal(REVEAL_SEC, 5);
+  assert.equal(TIMING.themeCutinMs, 5000);
+  assert.equal(TIMING.roundCutinMs, 5000);
+  assert.equal(TIMING.revealMs, 5000);
+  assert.equal(introMs(1), 10000, "第1回戦はテーマ＋回戦");
+  assert.equal(introMs(2), 5000, "2回戦からは回戦だけ");
+});
+
+test("演出：第1回戦の長所を選ぶ締め切りは、テーマ5秒＋回戦5秒の後から設定の秒数（演出のあいだは時計を進めない）", () => {
+  const { st, ps } = room(2, 0);
+  startCustom(st, T0);
+  for (const p of ps) submitCustom(st, p.id, []);
+  advanceIfReady(st, T0 + 1000, humans(st));
+  assert.equal(st.status, "select");
+  assert.equal(st.round, 1);
+  assert.equal(st.introUntil, T0 + 1000 + 10000);
+  assert.equal(st.deadline, T0 + 1000 + 10000 + st.settings.selectSec * 1000);
+  // 画面へも渡す（時計を止める時刻と、演出の長さ）
+  const v = viewFor(st, ps[0].id, humans(st), T0 + 1000);
+  assert.equal(v.introUntil, st.introUntil);
+  assert.deepEqual(v.cutinMs, { theme: 5000, round: 5000, reveal: 5000 });
+  assert.equal(onDeadline(st, st.deadline - 1, TIMING), false, "演出の分を足した締め切りの直前は進めない");
+  assert.equal(onDeadline(st, st.deadline, TIMING), true);
+  assert.equal(st.status, "vote");
+});
+
+test("演出：2回戦からの長所を選ぶ締め切りは、回戦5秒だけを足す", () => {
+  const { st } = room(2, 0);
+  startCustom(st, T0);
+  for (const p of st.players) submitCustom(st, p.id, []);
+  advanceIfReady(st, T0, humans(st));
+  for (const p of st.players) submitSelection(st, p.id, [firstOk(st, p)], "J");
+  advanceIfReady(st, T0, humans(st));
+  for (const p of st.players) castVote(st, p.id, st.players[0].id);
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.status, "tally");
+  assert.equal(st.introUntil, 0, "開票には演出が無い");
+  for (const p of st.players) p.ready = true;
+  advanceIfReady(st, T0 + 2000, humans(st));
+  assert.equal(st.round, 2);
+  assert.equal(st.introUntil, T0 + 2000 + 5000);
+  assert.equal(st.deadline, T0 + 2000 + 5000 + st.settings.selectSec * 1000);
+});
+
+test("演出：投票の締め切りは、N長2短だけ短所②をめくる演出の5秒を足す（N長1短は足さない）", () => {
+  for (const rule of ["normal", "blackjack"]) {
+    const { st } = room(2, 0);
+    st.settings.rule = rule;
+    startCustom(st, T0);
+    for (const p of st.players) submitCustom(st, p.id, []);
+    advanceIfReady(st, T0, humans(st));
+    const at = T0 + 3000;
+    for (const p of st.players) submitSelection(st, p.id, [firstOk(st, p)], "J");
+    advanceIfReady(st, at, humans(st));
+    assert.equal(st.status, "vote", rule);
+    const extra = rule === "blackjack" ? 5000 : 0;
+    assert.equal(st.introUntil, at + extra, rule);
+    assert.equal(st.deadline, at + extra + st.settings.voteSec * 1000, rule);
+  }
+});
+
+test("演出：締め切りで自動で出す（下書き・CPU）流れは、演出の分を足しても同じように進む", () => {
+  const { st, ps } = room(1, 2);
+  st.settings.rule = "blackjack";
+  startCustom(st, T0);
+  submitCustom(st, ps[0].id, []);
+  advanceIfReady(st, T0, humans(st));
+  assert.equal(st.status, "select");
+  assert.equal(onDeadline(st, st.deadline, TIMING), true);
+  assert.equal(st.status, "vote");
+  assert.equal(ps[0].timedOut, true, "時間切れで代わりに出した");
+  assert.equal(st.flaws.revealed, true);
+  assert.equal(onDeadline(st, st.deadline, TIMING), true);
+  assert.equal(st.status, "tally");
 });

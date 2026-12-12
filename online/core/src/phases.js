@@ -41,6 +41,7 @@ export function createRoom({ code, mode, settings, now }) {
     flawDeck: [],      // これから出す短所（画面には渡さない）
     flaws: emptyFlaws(),
     deadline: 0,       // いまの段階の締め切り（0 = なし）
+    introUntil: 0,     // いまの段階の始めの演出（カットイン・めくる演出）が終わる時刻。ここまでは画面の時計を止める（0 = なし）
     voting: null,
     history: [],
     deck: null,        // null = 標準デッキ。共有デッキを読み込むと { flaws, strengths }
@@ -208,6 +209,14 @@ export function pickHost(st, socketIds, preferId) {
 // ---------------------------------------------------------------------------
 function selectMs(st, timing) { return timing.selectMs || st.settings.selectSec * 1000; }
 function voteMs(st, timing) { return timing.voteMs || st.settings.voteSec * 1000; }
+// 長所を選ぶ段階の始めの演出の長さ：第1回戦はテーマ＋回戦のカットイン、2回戦からは回戦のカットインだけ
+export function introMs(round, timing = TIMING) {
+  return (round === 1 ? timing.themeCutinMs : 0) + timing.roundCutinMs;
+}
+// 投票の段階の始めの演出の長さ：N長2短（伏せた短所②がある）ときだけ、めくる演出
+export function revealMs(st, timing = TIMING) {
+  return st.flaws && st.flaws.hidden ? timing.revealMs : 0;
+}
 
 // いまの段階の長さ（締め切りを付け直すとき用）
 export function phaseMs(st, timing = TIMING) {
@@ -235,6 +244,7 @@ export function startCustom(st, now, timing = TIMING) {
   st.flaws = emptyFlaws();
   st.players.forEach(p => { resetForGame(p); p.customDone = p.isAI; });
   st.deadline = now + timing.customMs;
+  st.introUntil = 0;
 }
 
 function cleanCustom(cards) {
@@ -310,6 +320,7 @@ export function finishCustom(st, now, timing = TIMING) {
 function finishGame(st) {
   st.status = "final";
   st.deadline = 0;
+  st.introUntil = 0;
   st.players.forEach(p => { p.draft = null; });
 }
 
@@ -331,7 +342,9 @@ function setupRound(st, now, timing) {
   });
   st.voting = null;
   st.status = "select";
-  st.deadline = now + selectMs(st, timing);
+  // 演出（カットイン）のあいだは時計を進めない：演出の終わり（introUntil）から設定の秒数を数える
+  st.introUntil = now + introMs(st.round, timing);
+  st.deadline = st.introUntil + selectMs(st, timing);
   st.players.filter(p => p.isAI).forEach(p => applyMove(st, p, cpuMove(st, p)));
 }
 
@@ -389,7 +402,9 @@ function autoSubmitRest(st) {
 export function startVote(st, now, timing = TIMING) {
   st.status = "vote";
   if (st.flaws.hidden) st.flaws.revealed = true;
-  st.deadline = now + voteMs(st, timing);
+  // N長2短は、伏せた短所②をめくる演出の分を足す（演出のあいだは時計を進めない）
+  st.introUntil = now + revealMs(st, timing);
+  st.deadline = st.introUntil + voteMs(st, timing);
   st.players.forEach(p => { p.vote = null; });
   st.players.filter(p => p.isAI).forEach(p => { p.vote = cpuVote(st, p); });
   // 全員がパス（出せるカードなし）なら、投票は飛ばしてその回は引き分け
@@ -445,6 +460,7 @@ export function tally(st, now, timing = TIMING) {
   st.status = "tally";
   st.players.forEach(p => { p.ready = p.isAI; });
   st.deadline = now + timing.tallyMs;
+  st.introUntil = 0;
 }
 
 export function nextRound(st, now, timing = TIMING) {
@@ -496,6 +512,7 @@ export function resetToLobby(st, keep) {
   st.flawDeck = [];
   st.flaws = emptyFlaws();
   st.deadline = 0;
+  st.introUntil = 0;
   st.voting = null;
   st.history = [];
   st.players.forEach(resetForGame);

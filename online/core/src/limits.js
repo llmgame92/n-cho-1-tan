@@ -18,6 +18,11 @@ export const HAND_SIZE = 10;                     // 配る手札の枚数
 export const HAND_SIZE_JOKER = 9;                // JOKER ありのときの手札（＋JOKER 1枚）
 export const CUSTOM_SEC = 60;                    // 自作カードを入れる時間（秒）。全員が出し終えたら待たずに次へ進む（phases.js の advanceIfReady）
 export const TALLY_SEC = 12;                     // 開票を見せてから自動で次へ進むまで（秒）
+// 演出の長さ（秒）。演出のあいだは締め切りの時計を進めない（その分を締め切りに足す。phases.js の setupRound・startVote）。
+// 画面（site/public/js/session.js）は state の cutinMs で同じ値を受け取って、その長さで出す
+export const THEME_CUTIN_SEC = 5;                // テーマのカットイン（第1回戦の始めだけ）
+export const ROUND_CUTIN_SEC = 5;                // 回戦のカットイン（毎回の始め）
+export const REVEAL_SEC = 5;                     // N長2短：全員の提出後に、伏せた短所②をめくる演出（投票の始め）
 
 // --- 時間（ミリ秒）。room.js・matchmaker.js が timingFrom(env) で読む ---
 // selectMs・voteMs が null のときは、部屋の設定（selectSec・voteSec）の秒数を使う。
@@ -26,6 +31,9 @@ export const TIMING = Object.freeze({
   selectMs: null,                  // 長所を選ぶ段階の締め切り（null = 設定の selectSec）
   voteMs: null,                    // 投票の段階の締め切り（null = 設定の voteSec）
   tallyMs: TALLY_SEC * 1000,       // 開票を見せる時間
+  themeCutinMs: THEME_CUTIN_SEC * 1000,  // テーマのカットイン（第1回戦の長所を選ぶ締め切りに足す）
+  roundCutinMs: ROUND_CUTIN_SEC * 1000,  // 回戦のカットイン（毎回の長所を選ぶ締め切りに足す）
+  revealMs: REVEAL_SEC * 1000,           // N長2短の短所②をめくる演出（投票の締め切りに足す）
   graceMs: 20 * 1000,              // 切断した人を「つながっている人」として待つ時間（docs/PROTOCOL.md「切断の猶予」）
   hostGraceMs: 30 * 1000,          // ホストが切断してから、ほかの人へ引き継ぐまで
   helloTimeoutMs: 10 * 1000,       // つないでからこの時間内に hello が来なければ 4408 で閉じる

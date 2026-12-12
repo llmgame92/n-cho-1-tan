@@ -12,10 +12,10 @@ export {
 export { cpuName, cpuJokerText, cpuMove, cpuVote } from "./cpu.js";
 export {
   createRoom, isReservedName, uniqueName, addPlayer, removePlayer, renamePlayer, setLocked, applySettings, banToken, isBanned,
-  waitingFor, nobodyCame, hostAwaySince, hostTransferDue, pickHost, phaseMs,
+  waitingFor, nobodyCame, hostAwaySince, hostTransferDue, pickHost, phaseMs, introMs, revealMs,
   startCustom, submitCustom, setDraft, finishCustom, submitSelection, startVote, castVote, tally, nextRound,
   advanceIfReady, onDeadline, resetToLobby
 } from "./phases.js";
 export { viewFor } from "./view.js";
 export { VERSION } from "./appid.js";
-export { CUSTOM_SEC, TALLY_SEC, DEFAULT_SETTINGS } from "./limits.js";
+export { CUSTOM_SEC, TALLY_SEC, THEME_CUTIN_SEC, ROUND_CUTIN_SEC, REVEAL_SEC, DEFAULT_SETTINGS } from "./limits.js";

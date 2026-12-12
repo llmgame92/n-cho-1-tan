@@ -476,3 +476,38 @@ test("L6：運営者用の入口は合言葉が違えば 403、回数の制限�
   // ほかの IP は数えが別
   assert.equal((await api("/api/admin/inbox", { headers: { "CF-Connecting-IP": "203.0.113.8", Authorization: "Bearer " + ADMIN_TOKEN } })).status, 200);
 });
+
+test("演出の時間：長所を選ぶ締め切りはカットイン（第1回戦はテーマ＋回戦、2回戦からは回戦）、投票の締め切りは N長2短だけ短所②をめくる演出の分を足す。画面へも同じ値を渡す", async () => {
+  const mark = srv.log().length;
+  const { cs: [a] } = await lobby(["A"]);
+  a.send({ type: "settings", rule: "blackjack" });
+  await a.waitFor(s => s.settings.rule === "blackjack");
+  a.send({ type: "addCpu" });
+  await a.waitFor(s => s.players.length === 2);
+  a.send({ type: "start" });
+  await a.waitFor(s => s.status === "custom");
+  a.send({ type: "custom", cards: [] });
+  const s1 = await a.waitFor(s => s.status === "select");
+  // 長さはサーバーの TIMING と同じ値で届く（画面はこの長さで演出を出し、introUntil まで時計を止める）
+  assert.deepEqual(s1.cutinMs, { theme: TIMING.themeCutinMs, round: TIMING.roundCutinMs, reveal: TIMING.revealMs });
+  const intro1 = TIMING.themeCutinMs + TIMING.roundCutinMs;
+  assert.ok(Math.abs(s1.introUntil - s1.now - intro1) <= 50, "第1回戦の演出の終わり：" + (s1.introUntil - s1.now));
+  assert.equal(s1.deadline - s1.introUntil, TIMING.selectMs, "設定の秒数は演出の後から数える");
+
+  // 出すと投票へ：N長2短はめくる演出の分を足す
+  a.send({ type: "select", indices: [okIndex(s1)] });
+  const v1 = await a.waitFor(s => s.status === "vote");
+  assert.ok(Math.abs(v1.introUntil - v1.now - TIMING.revealMs) <= 50, "めくる演出の終わり：" + (v1.introUntil - v1.now));
+  assert.equal(v1.deadline - v1.introUntil, TIMING.voteMs);
+  assert.ok(v1.flaws.hidden, "投票の段では短所②が表になって届く");
+
+  // 締め切りまで待つと、自動で開票 → 次の回へ（演出を足しても時間切れの流れは同じ）
+  const t2 = await a.waitFor(s => s.status === "tally", TIMING.revealMs + TIMING.voteMs + 3000);
+  assert.equal(t2.introUntil, 0, "開票には演出が無い");
+  a.send({ type: "ready" });
+  const s2 = await a.waitFor(s => s.status === "select" && s.round === 2);
+  assert.ok(Math.abs(s2.introUntil - s2.now - TIMING.roundCutinMs) <= 50, "2回戦は回戦のカットインだけ：" + (s2.introUntil - s2.now));
+  assert.equal(s2.deadline - s2.introUntil, TIMING.selectMs);
+  assert.deepEqual(uncaught(srv, mark), []);
+  closeAll([a]);
+});
