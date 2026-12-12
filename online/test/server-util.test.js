@@ -1,4 +1,4 @@
-// サーバー側の小道具（auth・ratelimit・errors・contact・limits の timingFrom・rooms）。
+// サーバー側の小道具（auth・ratelimit・errors・contact・limits の timingFrom・rooms・cpu）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bearerMatches, sha256Hex } from "../core/src/auth.js";
@@ -8,6 +8,7 @@ import { cleanContact, readCapped } from "../core/src/contact.js";
 import { TIMING, timingFrom, IP_CREATE_PER_MIN, ROOM_CODE_RETRIES } from "../core/src/limits.js";
 import { createRoomObject } from "../core/src/rooms.js";
 import { isRoomCode } from "../core/src/codes.js";
+import { cpuJokerText } from "../core/src/cpu.js";
 
 // --- L6：運営者用の合言葉 -------------------------------------------------------------
 test("L6：Authorization の比べ方は一致だけを通し、未設定の合言葉では常に通さない", async () => {
@@ -141,4 +142,12 @@ test("部屋を作る：503 は capacity・それ以外の失敗は internal・�
     assert.deepEqual(await createRoomObject(env, { mode: "room" }), { ok: false, error: "internal" });
     assert.equal(env.seen.length, ROOM_CODE_RETRIES);
   } finally { console.error = orig; }
+});
+
+// --- CPU ----------------------------------------------------------------------------------
+test("H1：CPU の JOKER の文は、ポジションの名前が Object.prototype の名前でも例外にならない", () => {
+  for (const name of ["constructor", "__proto__", "toString"]) {
+    const st = { position: { name }, flaws: { visible: "x" } };
+    assert.equal(typeof cpuJokerText(st), "string", name);
+  }
 });

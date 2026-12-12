@@ -1,4 +1,5 @@
-// ゲームの進行（core/src/game.js）。部屋（Durable Object）から呼ばれる純粋な関数を、通信なしで確かめる。
+// ゲームの進行（core/src/game.js から re-export している rules / phases / view）。部屋（Durable Object）から呼ばれる純粋な関数を、通信なしで確かめる。
+// 不具合ごとの再現の試験は phases.test.js・view.test.js などにある。
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -100,7 +101,7 @@ test("ホストが抜けると、残っている人へホストが移る", () =>
 // --- 自作カード ------------------------------------------------------------------
 test("自作カードは3枚まで・掃除して受け取り、空のものは捨てる", () => {
   const { st, ps } = room(2, 0);
-  assert.equal(submitCustom(st, ps[0].id, []), false, "custom の段階でないと出せない");
+  assert.equal(submitCustom(st, ps[0].id, []), "いまは自作カードを出せません", "custom の段階でないと出せない");
   startCustom(st, T0);
   const cards = [
     { kind: "flaw", text: "靴下を裏返しで脱ぐ" },
@@ -108,7 +109,7 @@ test("自作カードは3枚まで・掃除して受け取り、空のものは�
     { kind: "weird", text: "https://example.com" },
     { kind: "strength", text: "4枚目" }
   ];
-  assert.equal(submitCustom(st, ps[0].id, cards), true);
+  assert.equal(submitCustom(st, ps[0].id, cards), null);
   const p = st.players[0];
   assert.equal(p.customDone, true);
   assert.equal(p.custom.length, 2);
@@ -129,8 +130,8 @@ test("2人＋CPU で3回戦を最後まで進められ、自作の短所は必�
   assert.equal(st.status, "select");
   assert.equal(st.round, 1);
   assert.equal(st.flaws.visible, "自作の短所");
-  // 自作の長所は作った本人以外の手札へ
-  const holder = st.players.find(p => p.hand.some(c => c.t === "自作の長所"));
+  // 自作の長所は作った本人以外の手札へ（CPU は配られた直後に出すので、出したカードも見る）
+  const holder = st.players.find(p => p.hand.concat(p.selected).some(c => c.t === "自作の長所"));
   assert.ok(holder && holder.id !== ps[0].id);
   for (const p of st.players) assert.equal(p.hand.length, p.isAI ? 10 - p.selected.length : 10);
 
@@ -168,13 +169,15 @@ test("長所の提出：空・矛盾・JOKER の文なし・範囲外の番号",
   // 矛盾するカードを手札に入れて試す
   const flaw = Object.keys(CONTRADICTIONS)[0];
   st.flaws.visible = flaw;
+  // 0番に矛盾するカードを置く（JOKER が0番に配られていたら1番へ移す。配るたびに並びが変わるので）
+  if (me.hand[0].j) me.hand[1] = me.hand[0];
   me.hand[0] = { t: CONTRADICTIONS[flaw][0], by: null, j: false };
   assert.equal(submitSelection(st, ps[0].id, [0], ""), "短所と矛盾するカードは選べません");
   const j = me.hand.findIndex(c => c.j);
   assert.ok(j >= 0);
   assert.equal(submitSelection(st, ps[0].id, [j], "   "), "JOKER の長所を入力してください");
   // 範囲外・小数・文字列は無視され、残った正しい番号だけで出る
-  const ok = me.hand.findIndex((c, k) => k !== 0 && !c.j);
+  const ok = me.hand.findIndex((c, k) => k !== 0 && !c.j && !CONTRADICTIONS[flaw].includes(c.t));
   assert.equal(submitSelection(st, ps[0].id, [ok, 99, -1, 1.5, "2"], ""), null);
   assert.equal(me.selected.length, 1);
 });

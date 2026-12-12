@@ -1,71 +1,243 @@
-// 1部屋 = 1 Durable Object（GameRoom）。WebSocket はハイバネーションで受け、状態は毎回保存する。
-// 保存するのは部屋の状態 1件（キー "st"）だけ。誰もつながらないまま IDLE_CLOSE_MS たつと alarm() で消す。
-// つないだら最初に hello（合言葉と名前）を受け取る。URL には何も載せない（docs/PROTOCOL.md）。
-// 受け取るメッセージ：hello / rename / settings / deck / addCpu / kick / start / custom / select / vote / ready / leave（それ以外は無視）。
-//   ・長さが MAX_MSG_CHARS を超えるものは 4009 で閉じる。JSON でないもの・オブジェクトでないものは読まない
-//   ・hello の前のメッセージは無視し、HELLO_TIMEOUT_MS 以内に hello が来なければ 4408 で閉じる
-//   ・1秒に MSG_PER_SEC 通を超えて送ってきた接続は 4008 で閉じる
-//   ・ホストだけの操作（settings / deck / addCpu / kick / start）は hostId で確かめる
-//   ・値の範囲（ルール名・秒数・カード番号・投票先など）は、ここと game.js で決まった値だけを受け付ける
+// 1部屋 = 1 Durable Object（GameRoom）。ここは「配線」だけを受け持つ：接続（hello）・回数の制限・保存・アラーム・配信。
+// メッセージの種類ごとの検証と処理は handlers.js、ゲームの進行は phases.js、各人に送るものは view.js にある。
+//
+// 処理の順番と、失敗したとき（run() / step()）
+//   ・メッセージ・切断・アラーム・部屋の作成・下書きのまとめ書きは、run() で1つずつ順に処理する
+//     （共有デッキの展開などの await の途中で、次のメッセージが割り込まない）
+//   ・処理の前に状態の写し（JSON）を取り、例外が起きたら写しへ戻す。保存も配信もせず、送った人には失敗を知らせ、
+//     例外は console.error に出す。アラームで retryMs 後にやり直す（失敗が続くと間をあける）
+//   ・状態が変わったときだけ保存し（キー "st" の1件）、変わったときだけ全員へ state を配る。
+//     アラームは時刻が変わるときだけ設定し直す（書き込みを増やさない）
+// 接続（docs/PROTOCOL.md）
+//   ・/ws は部屋が無ければ 404。つないだら最初の hello（合言葉・名前）を待ち、helloTimeoutMs で 4408 で閉じる
+//   ・hello の前のメッセージ・hello の2通目・知らない種類のメッセージは読まない
+//   ・長さが MAX_MSG_CHARS を超えたら 4009、送る回数が多すぎたら 4008 で閉じる（limits.js の MSG_PER_SEC・MSG_PER_MIN）
+//   ・同じ人が別の接続でつないだら古い方を 4001、ホストに外された人は 4003、部屋から抜けた人は 4002 で閉じる
+// 切断の猶予・ホストの引き継ぎ：phases.js の waitingFor()・hostTransferDue()。そのための時刻をアラームに入れる。
+// 保存するもの：部屋の状態 1件（"st"）。最後の人が切断してから idleCloseMs たつと deleteAll() で消す（つながっている人がいる間は消さない）。
+// ランダムマッチで作ったのに誰も来なかった部屋は、締め切りが来ても進めずに止めておく（誰も見ない対戦のために書き込まない）。
 import { DurableObject } from "cloudflare:workers";
 import {
-  createRoom, addPlayer, removePlayer, startCustom, submitCustom, submitSelection, castVote,
-  advanceIfReady, onDeadline, viewFor, cleanText, deckShortage
-} from "./game.js";
-import { MAX_PLAYERS, NAME_MAX_LEN, IDLE_CLOSE_MS, MAX_MSG_CHARS, HELLO_TIMEOUT_MS, MSG_PER_SEC } from "./limits.js";
-import { decodeDeck } from "./deckcode.js";
+  createRoom, addPlayer, startCustom, isBanned, waitingFor, nobodyCame, hostAwaySince, hostTransferDue,
+  pickHost, phaseMs, advanceIfReady, onDeadline
+} from "./phases.js";
+import { viewFor } from "./view.js";
+import { handleMessage, isKnownMessage } from "./handlers.js";
+import { isRoomCode } from "./codes.js";
+import { sha256Hex } from "./auth.js";
+import { isCapacityError } from "./errors.js";
+import { MAX_PLAYERS, MAX_MSG_CHARS, MSG_PER_SEC, MSG_PER_MIN, PRE_HELLO_MAX_MSGS, timingFrom } from "./limits.js";
+
+const OPEN = 1; // WebSocket の readyState：つながっている
+const IN_GAME = ["custom", "select", "vote", "tally"];
+const MSG_FAILED = "サーバーで問題が起きたため、いまの操作は取り消しました。もう一度お試しください";
+const MSG_BUSY = "混み合っているため、いまの操作は取り消しました。少し時間をおいてお試しください";
+
+function closeWs(ws, code, reason) {
+  try { ws.close(code, reason); } catch (e) { /* すでに閉じている */ }
+}
+
+// 下書き（players[].draft）を除いた状態の JSON
+function withoutDrafts(st) {
+  return JSON.stringify(st, (k, v) => (k === "draft" ? undefined : v));
+}
+
+function sendJson(ws, data) {
+  try { ws.send(JSON.stringify(data)); } catch (e) { /* すでに閉じている */ }
+}
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.timing = timingFrom(env);
     this.st = null;
-    this.rate = new WeakMap(); // 接続 → { at: 数え始めた時刻, n: 通数 }（メモリだけ）
+    this.alarmAt = null;            // 設定してあるアラームの時刻（無ければ null）
+    this.chain = Promise.resolve(); // run() の順番待ち
+    this.rates = new Map();         // 参加者 ID → 送った回数（メモリだけ）
+    this.preHello = new WeakMap();  // hello の前の接続 → 送った回数（メモリだけ）
+    this.dirty = false;             // 保存していない変更（下書き）がある
+    this.flushTimer = null;
+    this.failures = 0;              // 続けて失敗した回数（やり直しの間隔に使う）
     // ping は Durable Object を起こさずに返す（費用がかからない）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
-    ctx.blockConcurrencyWhile(async () => { this.st = (await ctx.storage.get("st")) || null; });
+    ctx.blockConcurrencyWhile(async () => {
+      this.st = (await ctx.storage.get("st")) || null;
+      this.alarmAt = await ctx.storage.getAlarm();
+    });
   }
 
-  connectedIds(exclude) {
-    const set = new Set();
-    for (const ws of this.ctx.getWebSockets()) {
-      if (ws === exclude) continue;
-      const a = ws.deserializeAttachment();
-      if (a && a.pid) set.add(a.pid);
+  // ---------------------------------------------------------------------------
+  // 接続の一覧
+  // ---------------------------------------------------------------------------
+  openSockets(exclude) {
+    return this.ctx.getWebSockets()
+      .filter(ws => ws !== exclude && ws.readyState === OPEN)
+      .map(ws => ({ ws, a: ws.deserializeAttachment() || {} }));
+  }
+
+  // hello を済ませてつながっている人の ID
+  socketIds(exclude) {
+    return new Set(this.openSockets(exclude).filter(x => x.a.pid && !x.a.replaced).map(x => x.a.pid));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1つずつ順に処理する
+  // ---------------------------------------------------------------------------
+  // opts.exclude：数えない接続（いま閉じた接続）
+  run(fn, opts) {
+    const p = this.chain.then(() => this.step(fn, opts || {}));
+    this.chain = p.catch(() => {});
+    return p;
+  }
+
+  // job：{ now, effects, onFail, quiet, broadcast, flush, deleteRoom, exclude, response }
+  async step(fn, opts) {
+    const job = { now: Date.now(), effects: [], onFail: null, quiet: false, broadcast: false, flush: false, deleteRoom: false, exclude: opts.exclude || null, response: null };
+    const before = this.st === null ? null : JSON.stringify(this.st);
+    let changed = false;
+    try {
+      if (this.st) this.recordDisconnects(job);
+      await fn(job);
+      if (job.deleteRoom) { await this.deleteRoom(); return job; }
+      if (this.st) this.housekeeping(job);
+      changed = this.st !== null && JSON.stringify(this.st) !== before;
+      // 下書き（quiet）は、下書きのほかに何も変わっていなければ、保存をまとめて後で・配信もしない
+      if (changed && job.quiet && before !== null && withoutDrafts(JSON.parse(before)) !== withoutDrafts(this.st)) job.quiet = false;
+      if (changed && !job.quiet) await this.persist();
+      else if (changed) this.markDirty();
+      else if (job.flush && this.dirty) await this.persist();
+      this.failures = 0;
+    } catch (e) {
+      job.failed = true;
+      job.capacity = isCapacityError(e);
+      console.error("room " + (this.st && this.st.code) + ": 処理を取り消しました", e && e.stack ? e.stack : e);
+      this.st = before === null ? null : JSON.parse(before);
+      this.failures += 1;
+      job.effects = job.onFail ? [job.onFail(job.capacity)] : [];
     }
-    return set;
+    if (this.st) {
+      try { await this.syncAlarm(job.now, job.exclude); } catch (e) { console.error("room " + this.st.code + ": アラームを設定できません", e); }
+    }
+    this.applyEffects(job.effects);
+    if (!job.failed && ((changed && !job.quiet) || job.broadcast)) this.broadcast(job.exclude);
+    return job;
   }
 
-  async save() {
+  // 閉じたのに記録していない切断を記録する（webSocketClose が来ないまま接続が消えた場合も、ここで拾う）
+  recordDisconnects(job) {
+    const sockets = this.socketIds(job.exclude);
+    let left = false;
+    for (const p of this.st.players) {
+      if (p.isAI || !p.seen) continue;
+      if (sockets.has(p.id)) { if (p.leftAt != null) p.leftAt = null; }
+      else if (p.leftAt == null) { p.leftAt = job.now; left = true; }
+    }
+    if (left && sockets.size === 0) this.st.lastActive = job.now; // 最後の人が切断した時刻
+  }
+
+  // ホストの引き継ぎと、そろったら段階を進める
+  housekeeping(job) {
+    const st = this.st;
+    const sockets = this.socketIds(job.exclude);
+    if (hostTransferDue(st, sockets, job.now, this.timing)) pickHost(st, sockets, null);
+    advanceIfReady(st, job.now, waitingFor(st, sockets, job.now, this.timing), this.timing);
+  }
+
+  async persist() {
     await this.ctx.storage.put("st", this.st);
-    const next = [this.st.deadline || 0, this.st.lastActive + IDLE_CLOSE_MS].filter(t => t > 0);
-    await this.ctx.storage.setAlarm(Math.min(...next));
+    this.dirty = false;
   }
 
-  broadcast(exclude) {
-    const connected = this.connectedIds(exclude);
-    const now = Date.now();
-    for (const ws of this.ctx.getWebSockets()) {
-      if (ws === exclude) continue;
-      const a = ws.deserializeAttachment();
-      if (!a || !a.pid) continue;
-      try { ws.send(JSON.stringify(viewFor(this.st, a.pid, connected, now))); } catch (e) { /* 切断済み */ }
+  // 下書きは、draftFlushMs の間に届いたものをまとめて1回で保存する
+  markDirty() {
+    this.dirty = true;
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      this.run(job => { job.flush = true; });
+    }, this.timing.draftFlushMs);
+  }
+
+  async deleteRoom() {
+    await this.ctx.storage.deleteAll();
+    this.st = null;
+    this.alarmAt = null;
+    this.dirty = false;
+    for (const { ws } of this.openSockets()) closeWs(ws, 4004, "room gone");
+  }
+
+  // 次に起きる時刻：締め切り・切断の猶予の終わり・ホストの引き継ぎ・誰もいない部屋を消す時刻・やり直し のうち一番早いもの
+  nextAlarm(now, exclude) {
+    const st = this.st;
+    const t = this.timing;
+    const sockets = this.socketIds(exclude);
+    const times = [];
+    if (IN_GAME.includes(st.status) && st.deadline && !nobodyCame(st)) {
+      times.push(st.deadline);
+      for (const p of st.players) {
+        if (p.isAI || !p.seen || sockets.has(p.id) || p.leftAt == null) continue;
+        const end = p.leftAt + t.graceMs;
+        if (end > now && end < st.deadline) times.push(end);
+      }
+    }
+    const away = hostAwaySince(st, sockets);
+    if (away !== null && sockets.size > 0) times.push(Math.max(now, away + t.hostGraceMs));
+    if (sockets.size === 0) times.push(st.lastActive + t.idleCloseMs);
+    if (this.failures > 0) times.push(now + t.retryMs * 2 ** Math.min(this.failures - 1, 8));
+    return times.length ? Math.min(...times) : null;
+  }
+
+  // アラームの時刻が変わるときだけ設定する。要らなくなったアラームは消さずに残す（鳴っても何も変わらない。消すのも書き込みになる）
+  async syncAlarm(now, exclude) {
+    const next = this.nextAlarm(now, exclude);
+    if (next === null || next === this.alarmAt) return;
+    await this.ctx.storage.setAlarm(next);
+    this.alarmAt = next;
+  }
+
+  // 成功したとき（失敗したときは onFail の分だけ）実行する副作用
+  applyEffects(effects) {
+    for (const e of effects) {
+      if (e.kind === "send") { sendJson(e.ws, e.data); continue; }
+      if (e.kind !== "close") continue;
+      const targets = e.ws ? [e.ws] : this.openSockets().filter(x => x.a.pid === e.pid).map(x => x.ws);
+      for (const ws of targets) {
+        if (e.message) sendJson(ws, { type: "error", fatal: true, message: e.message });
+        if (e.replaced) { try { ws.serializeAttachment({ replaced: true }); } catch (err) { /* noop */ } }
+        closeWs(ws, e.code, e.reason);
+      }
     }
   }
 
+  // 各人へ state を配る。viewFor の例外（不具合）と送信の失敗（切断済み）は分けて扱う
+  broadcast(exclude) {
+    if (!this.st) return;
+    const now = Date.now();
+    const list = this.openSockets(exclude).filter(x => x.a.pid && !x.a.replaced);
+    const connected = new Set(list.map(x => x.a.pid));
+    for (const { ws, a } of list) {
+      let text;
+      try { text = JSON.stringify(viewFor(this.st, a.pid, connected, now)); }
+      catch (e) { console.error("room " + this.st.code + ": viewFor で例外", e && e.stack ? e.stack : e); continue; }
+      try { ws.send(text); } catch (e) { /* 切断済み */ }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // HTTP（index.js と rooms.js から）
+  // ---------------------------------------------------------------------------
   async fetch(request) {
     const url = new URL(request.url);
-    const now = Date.now();
 
     if (url.pathname === "/init" && request.method === "POST") {
-      if (this.st) return Response.json({ error: "exists" }, { status: 409 });
-      const body = await request.json();
-      this.st = createRoom({ code: body.code, mode: body.mode, settings: body.settings, now });
-      for (const p of body.players || []) addPlayer(this.st, { name: p.name, token: p.token, isAI: false });
-      for (let i = 0; i < (body.cpu || 0); i++) addPlayer(this.st, { isAI: true });
-      // ランダムマッチは集まった時点で自作カードの入力へ進む
-      if (this.st.mode === "match") startCustom(this.st, now);
-      await this.save();
-      return Response.json({ ok: true });
+      const body = await request.json().catch(() => null);
+      const job = await this.run(job => this.init(job, body));
+      if (job.failed) {
+        return job.capacity
+          ? Response.json({ ok: false, error: "capacity" }, { status: 503 })
+          : Response.json({ ok: false, error: "internal" }, { status: 500 });
+      }
+      return job.response;
     }
 
     if (url.pathname === "/info") {
@@ -76,199 +248,148 @@ export class GameRoom extends DurableObject {
     if (url.pathname === "/ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("websocket only", { status: 426 });
       if (!this.st) return Response.json({ error: "not found" }, { status: 404 });
-      const pair = new WebSocketPair();
-      const [client, server] = Object.values(pair);
+      const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ at: now }); // pid はまだ無い（hello を待つ）
-      this.armHelloTimeout(server);
+      server.serializeAttachment({ at: Date.now() }); // pid はまだ無い（hello を待つ）
+      // タイマーが残っている間は Durable Object がハイバネーションしないので、時間どおりに閉じられる
+      setTimeout(() => {
+        const a = server.deserializeAttachment() || {};
+        if (!a.pid && !a.replaced && server.readyState === OPEN) closeWs(server, 4408, "hello timeout");
+      }, this.timing.helloTimeoutMs);
       return new Response(null, { status: 101, webSocket: client });
     }
 
     return new Response("not found", { status: 404 });
   }
 
-  // hello が来ないまま HELLO_TIMEOUT_MS たった接続を 4408 で閉じる。
-  // タイマーが残っている間は Durable Object がハイバネーションしないので、ここで確実に閉じられる。
-  armHelloTimeout(ws) {
-    setTimeout(() => {
-      const a = ws.deserializeAttachment();
-      if (a && !a.pid) { try { ws.close(4408, "hello timeout"); } catch (e) { /* noop */ } }
-    }, HELLO_TIMEOUT_MS);
-  }
-
-  // 1秒あたりの通数を数える。超えたら 4008 で閉じて true を返す。
-  tooFast(ws) {
-    const now = Date.now();
-    let r = this.rate.get(ws);
-    if (!r || now - r.at >= 1000) { r = { at: now, n: 0 }; this.rate.set(ws, r); }
-    r.n += 1;
-    if (r.n <= MSG_PER_SEC) return false;
-    try { ws.close(4008, "too many messages"); } catch (e) { /* noop */ }
-    return true;
-  }
-
-  // 入れないときは理由を送ってから 4000 で閉じる
-  reject(ws, message) {
-    try { ws.send(JSON.stringify({ type: "error", fatal: true, message })); ws.close(4000, "rejected"); } catch (e) { /* noop */ }
-  }
-
-  // hello：合言葉が合えばその参加者としてつなぎ直し、合わなければ新しい参加者として入れる
-  async hello(ws, msg) {
-    if (!this.st) { try { ws.close(4004, "room gone"); } catch (e) { /* noop */ } return; }
-    const now = Date.now();
-    const token = typeof msg.token === "string" ? msg.token : "";
-    let me = token ? this.st.players.find(p => p.token === token) : null;
-    if (!me) {
-      if (this.st.mode !== "room" || this.st.status !== "lobby") return this.reject(ws, "この部屋はすでに対戦中です");
-      if (this.st.players.length >= MAX_PLAYERS) return this.reject(ws, "この部屋は満員です（4人まで）");
-      me = addPlayer(this.st, { name: cleanText(msg.name, NAME_MAX_LEN), isAI: false });
+  // 部屋を作る（index.js の「部屋を立てる」と、matchmaker.js の「ランダムマッチ」から。rooms.js を通る）
+  init(job, body) {
+    if (this.st) { job.response = Response.json({ ok: false, error: "exists" }, { status: 409 }); return; }
+    if (!body || typeof body !== "object" || !isRoomCode(body.code) || (body.mode !== "room" && body.mode !== "match")) {
+      job.response = Response.json({ ok: false, error: "bad request" }, { status: 400 });
+      return;
     }
-    // 同じ人の古い接続は閉じる（タブを2つ開いた場合など）
-    for (const other of this.ctx.getWebSockets()) {
-      if (other === ws) continue;
-      const b = other.deserializeAttachment();
-      if (b && b.pid === me.id) { try { other.close(4001, "replaced"); } catch (e) { /* noop */ } }
+    const st = createRoom({ code: body.code, mode: body.mode, now: job.now });
+    const players = Array.isArray(body.players) ? body.players.slice(0, MAX_PLAYERS) : [];
+    for (const p of players) addPlayer(st, { name: p && p.name, token: p && p.token, isAI: false });
+    const cpu = Math.min(MAX_PLAYERS - st.players.length, Math.max(0, Math.floor(Number(body.cpu) || 0)));
+    for (let i = 0; i < cpu; i++) addPlayer(st, { isAI: true });
+    if (st.mode === "match") startCustom(st, job.now, this.timing); // ランダムマッチは集まった時点で自作カードの入力へ
+    this.st = st;
+    job.response = Response.json({ ok: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // WebSocket
+  // ---------------------------------------------------------------------------
+  // 送る回数が多すぎるか。hello の後は参加者ごと（つなぎ直しても数え直さない）、hello の前は接続ごとに数える
+  tooMany(ws, a) {
+    if (!a.pid) {
+      const n = (this.preHello.get(ws) || 0) + 1;
+      this.preHello.set(ws, n);
+      return n > PRE_HELLO_MAX_MSGS;
     }
-    ws.serializeAttachment({ pid: me.id });
-    this.st.lastActive = now;
-    ws.send(JSON.stringify({ type: "joined", pid: me.id, token: me.token, code: this.st.code }));
-    advanceIfReady(this.st, now, this.connectedIds());
-    await this.save();
-    this.broadcast();
+    const now = Date.now();
+    let r = this.rates.get(a.pid);
+    if (!r) {
+      if (this.rates.size > MAX_PLAYERS * 8) this.rates.clear();
+      r = { sec: now, ns: 0, min: now, nm: 0 };
+      this.rates.set(a.pid, r);
+    }
+    if (now - r.sec >= 1000) { r.sec = now; r.ns = 0; }
+    if (now - r.min >= 60000) { r.min = now; r.nm = 0; }
+    r.ns += 1;
+    r.nm += 1;
+    return r.ns > MSG_PER_SEC || r.nm > MSG_PER_MIN;
   }
 
   async webSocketMessage(ws, raw) {
-    if (this.tooFast(ws)) return;
+    const a = ws.deserializeAttachment() || {};
+    if (a.replaced) return; // 別の接続に置き換えた古い接続からのものは読まない
+    if (this.tooMany(ws, a)) { closeWs(ws, 4008, "too many messages"); return; }
     if (typeof raw !== "string") return;
-    if (raw.length > MAX_MSG_CHARS) { try { ws.close(4009, "too large"); } catch (e) { /* noop */ } return; }
+    if (raw.length > MAX_MSG_CHARS) { closeWs(ws, 4009, "too large"); return; }
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
-    if (!msg || typeof msg !== "object" || Array.isArray(msg)) return;
-    const a = ws.deserializeAttachment();
-    if (!a || !a.pid) {
-      if (msg.type === "hello") await this.hello(ws, msg);
-      return; // hello の前のメッセージは無視する
+    if (!msg || typeof msg !== "object" || Array.isArray(msg) || typeof msg.type !== "string") return;
+    if (!a.pid) {
+      if (msg.type === "hello") await this.run(job => this.hello(job, ws, msg));
+      return; // hello の前のメッセージは読まない
     }
-    if (!this.st) { try { ws.close(4004, "room gone"); } catch (e) { /* noop */ } return; }
-    const pid = a.pid;
-    const me = this.st.players.find(p => p.id === pid);
-    if (!me) { try { ws.close(4002, "removed"); } catch (e) { /* noop */ } return; }
-    const now = Date.now();
-    const isHost = this.st.hostId === pid;
+    if (!isKnownMessage(msg.type)) return;
+    await this.run(job => this.message(job, ws, a.pid, msg));
+  }
+
+  // hello：合言葉が合えばその参加者としてつなぎ直し、合わなければ新しい参加者として入れる（入れなければ理由を送って閉じる）
+  async hello(job, ws, msg) {
     const st = this.st;
-    let err = null;
-
-    switch (msg.type) {
-      case "rename":
-        if (st.status === "lobby") me.name = cleanText(msg.name, NAME_MAX_LEN) || me.name;
-        break;
-      case "settings":
-        if (!isHost || st.status !== "lobby") { err = "設定を変えられるのはホストだけです"; break; }
-        if (msg.rule === "normal" || msg.rule === "blackjack") st.settings.rule = msg.rule;
-        if (typeof msg.joker === "boolean") st.settings.joker = msg.joker;
-        if ([60, 90, 120].includes(msg.selectSec)) st.settings.selectSec = msg.selectSec;
-        break;
-      case "deck": {
-        if (!isHost || st.status !== "lobby") { err = "デッキを変えられるのはホストだけです"; break; }
-        if (msg.code === null || msg.code === "") { st.deck = null; break; }
-        if (typeof msg.code !== "string") { err = "デッキのコードが読めません"; break; }
-        const deck = await decodeDeck(msg.code);
-        if (!deck) { err = "デッキの URL かコードが読めません（コピーし直してください）"; break; }
-        st.deck = deck;
-        break;
-      }
-      case "addCpu":
-        if (!isHost || st.status !== "lobby") { err = "CPU を足せるのはホストだけです"; break; }
-        if (st.players.length >= MAX_PLAYERS) { err = "4人までです"; break; }
-        addPlayer(st, { isAI: true });
-        break;
-      case "kick": {
-        if (!isHost || st.status !== "lobby") { err = "外せるのはホストだけです"; break; }
-        const target = st.players.find(p => p.id === msg.pid);
-        if (!target || target.id === pid) break;
-        removePlayer(st, target.id);
-        for (const w of this.ctx.getWebSockets()) {
-          const b = w.deserializeAttachment();
-          if (b && b.pid === target.id) {
-            try { w.send(JSON.stringify({ type: "error", fatal: true, message: "ホストが部屋から外しました" })); w.close(4003, "kicked"); } catch (e) { /* noop */ }
-          }
-        }
-        break;
-      }
-      case "start":
-        if (!isHost || (st.status !== "lobby" && st.status !== "final")) { err = "開始できるのはホストだけです"; break; }
-        if (st.status === "final") {
-          // もう一度：つながっていない人は外してロビーへ戻す
-          const connected = this.connectedIds();
-          st.players.filter(p => !p.isAI && !connected.has(p.id)).forEach(p => removePlayer(st, p.id));
-          st.status = "lobby";
-          st.deadline = 0;
-          break;
-        }
-        if (st.players.length < 2) { err = "2人以上で始められます（CPU を足せます）"; break; }
-        if (deckShortage(st)) { err = deckShortage(st); break; }
-        startCustom(st, now);
-        break;
-      case "custom":
-        if (!submitCustom(st, pid, msg.cards)) err = "いまは自作カードを出せません";
-        break;
-      case "select":
-        err = submitSelection(st, pid, msg.indices, msg.jokerText);
-        break;
-      case "vote":
-        err = castVote(st, pid, msg.target);
-        break;
-      case "ready":
-        if (st.status === "tally") me.ready = true;
-        break;
-      case "leave":
-        if (st.status === "lobby") {
-          removePlayer(st, pid);
-          try { ws.close(4002, "left"); } catch (e) { /* noop */ }
-        }
-        break;
-      default:
-        return;
+    if (!st) { job.effects.push({ kind: "close", ws, code: 4004, reason: "room gone" }); return; }
+    job.onFail = () => ({ kind: "close", ws, code: 1011, reason: "internal error" });
+    const reject = (code, reason, message) => { job.effects.push({ kind: "close", ws, code, reason, message }); };
+    const token = typeof msg.token === "string" && msg.token.length <= 100 ? msg.token : "";
+    let me = token ? st.players.find(p => !p.isAI && p.token === token) : null;
+    let isNew = false;
+    if (!me) {
+      if (token && isBanned(st, await sha256Hex(token))) return reject(4003, "kicked", "ホストにこの部屋から外されています");
+      if (st.mode !== "room" || st.status !== "lobby") return reject(4000, "rejected", "この部屋はすでに対戦中です");
+      if (st.players.length >= MAX_PLAYERS) return reject(4000, "rejected", "この部屋は満員です（" + MAX_PLAYERS + "人まで）");
+      me = addPlayer(st, { name: msg.name, isAI: false });
+      isNew = true;
     }
+    // 誰も来ないまま締め切りを過ぎて止めていたランダムマッチの部屋：来た人のために、いまの段階の締め切りを付け直す
+    if (nobodyCame(st) && IN_GAME.includes(st.status) && st.deadline && job.now >= st.deadline) {
+      st.deadline = job.now + phaseMs(st, this.timing);
+    }
+    // 同じ人の古い接続は閉じる（タブを2つ開いた場合など）
+    for (const { ws: other, a } of this.openSockets(ws)) {
+      if (a.pid === me.id) job.effects.push({ kind: "close", ws: other, code: 4001, reason: "replaced", replaced: true });
+    }
+    ws.serializeAttachment({ pid: me.id });
+    me.seen = true;
+    me.leftAt = null;
+    // 新しい人が入ったときにホストが切断中なら、その場でつながっている人へ移す
+    if (isNew) {
+      const sockets = this.socketIds();
+      if (hostAwaySince(st, sockets) !== null) pickHost(st, sockets, null);
+    }
+    job.effects.push({ kind: "send", ws, data: { type: "joined", pid: me.id, token: me.token, code: st.code } });
+    job.broadcast = true; // 状態が変わらなくても、つないだ人へは必ず state を送る
+  }
 
-    if (err) { ws.send(JSON.stringify({ type: "error", message: err })); return; }
-    st.lastActive = now;
-    advanceIfReady(st, now, this.connectedIds(msg.type === "leave" ? ws : undefined));
-    await this.save();
-    this.broadcast(msg.type === "leave" ? ws : undefined);
+  async message(job, ws, pid, msg) {
+    const st = this.st;
+    if (!st) { job.effects.push({ kind: "close", ws, code: 4004, reason: "room gone" }); return; }
+    const me = st.players.find(p => p.id === pid);
+    if (!me) { job.effects.push({ kind: "close", ws, code: 4002, reason: "removed" }); return; }
+    job.onFail = capacity => ({ kind: "send", ws, data: { type: "error", message: capacity ? MSG_BUSY : MSG_FAILED } });
+    const sockets = this.socketIds();
+    const ctx = {
+      st, me, pid, now: job.now, timing: this.timing, sockets,
+      waiting: () => waitingFor(st, sockets, job.now, this.timing),
+      effects: job.effects,
+      quiet: false
+    };
+    const err = await handleMessage(ctx, msg);
+    job.quiet = ctx.quiet;
+    if (err) job.effects.push({ kind: "send", ws, data: { type: "error", message: err } });
   }
 
   async webSocketClose(ws) {
-    try { ws.close(1000, "bye"); } catch (e) { /* noop */ }
-    const a = ws.deserializeAttachment();
-    if (!this.st || !a || !a.pid) return; // hello の前・入れなかった接続は何も変えない
-    const now = Date.now();
-    const connected = this.connectedIds(ws);
-    // ロビーで抜けたホストは、つながっている人へ引き継ぐ
-    if (this.st.status === "lobby" && this.st.hostId === a.pid && !connected.has(a.pid)) {
-      const next = this.st.players.find(p => !p.isAI && connected.has(p.id));
-      if (next) this.st.hostId = next.id;
-    }
-    advanceIfReady(this.st, now, connected);
-    await this.save();
-    this.broadcast(ws);
+    closeWs(ws, 1000, "bye");
+    const a = ws.deserializeAttachment() || {};
+    if (!a.pid || a.replaced) return; // hello の前・入れなかった・置き換えた接続は、何も変えない（保存も配信もしない）
+    await this.run(() => {}, { exclude: ws }); // 切断の記録・猶予のアラーム・ほかの人への配信は step() が行う
   }
 
   async webSocketError(ws) { await this.webSocketClose(ws); }
 
   async alarm() {
-    if (!this.st) return;
-    const now = Date.now();
-    const connected = this.connectedIds();
-    if (connected.size === 0 && now >= this.st.lastActive + IDLE_CLOSE_MS) {
-      await this.ctx.storage.deleteAll();
-      this.st = null;
-      for (const ws of this.ctx.getWebSockets()) { try { ws.close(4004, "room gone"); } catch (e) { /* noop */ } }
-      return;
-    }
-    if (connected.size > 0) this.st.lastActive = Math.max(this.st.lastActive, now - 1000);
-    if (onDeadline(this.st, now)) advanceIfReady(this.st, now, connected);
-    await this.save();
-    this.broadcast();
+    this.alarmAt = null; // 鳴ったアラームはもう残っていない
+    await this.run(job => {
+      const st = this.st;
+      if (!st) return;
+      if (this.socketIds().size === 0 && job.now >= st.lastActive + this.timing.idleCloseMs) { job.deleteRoom = true; return; }
+      if (!nobodyCame(st)) onDeadline(st, job.now, this.timing);
+    });
   }
 }
