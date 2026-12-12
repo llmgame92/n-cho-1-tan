@@ -114,8 +114,37 @@ export function countVotes(candidates, votes) {
   return { counts, max, tops: candidates.filter(c => counts[c] === max) };
 }
 
-// 同票を「出した枚数が少ない人」で決める。winners が1人なら勝者、2人以上なら引き分け
+// 同票を「出した枚数が少ない人」で決める。winners が1人なら勝者、2人以上なら引き分け。
+// パス（出したカードが無い人）は投票の候補に入らないが、念のためここでも外す（0枚が「一番少ない」にならないように）
 export function tieBreakByCardCount(tied, players) {
-  const minLen = Math.min(...tied.map(i => players[i].selected.length));
-  return { minLen, winners: tied.filter(i => players[i].selected.length === minLen) };
+  const live = tied.filter(i => !isPass(players[i]));
+  if (!live.length) return { minLen: 0, winners: [] };
+  const minLen = Math.min(...live.map(i => players[i].selected.length));
+  return { minLen, winners: live.filter(i => players[i].selected.length === minLen) };
+}
+
+// 対戦で1回に出せる枚数の上限：手札の枚数 −（残りの回戦の数 − 1）。残りの回戦の数は今の回を含む。
+// 残りの回戦に1枚ずつは残す決まり（第1回戦・手札10枚なら8枚まで、最終回戦は手札すべて）。最低でも1枚
+export function maxPlayable(handSize, roundsLeft) {
+  const hand = Math.max(0, Math.floor(Number(handSize)) || 0);
+  const left = Math.max(1, Math.floor(Number(roundsLeft)) || 1);
+  return Math.max(1, hand - (left - 1));
+}
+
+// 上限の説明（「あと2回戦あるので、今回は8枚まで」。最終回戦は「最終回戦なので、今回は手札すべて（N枚）まで」）
+export function maxPlayableText(handSize, roundsLeft) {
+  const max = maxPlayable(handSize, roundsLeft);
+  return roundsLeft > 1
+    ? "あと" + (roundsLeft - 1) + "回戦あるので、今回は" + max + "枚まで"
+    : "最終回戦なので、今回は手札すべて（" + max + "枚）まで";
+}
+
+// パス（出せるカードが1枚も無かった人。出したカードが0枚）
+export function isPass(player) {
+  return !player || !player.selected || player.selected.length === 0;
+}
+
+// 投票の候補（パスした人は外す。パスした人も投票はできる）
+export function voteCandidates(players) {
+  return players.map((_, i) => i).filter(i => !isPass(players[i]));
 }
