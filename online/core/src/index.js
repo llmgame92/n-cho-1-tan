@@ -3,8 +3,7 @@
 // エンドポイントと、どこで何を確かめているか
 //   GET  /api/health            稼働確認。どこからでも読める（CORS *）。Origin の確認より前に返す。返すのは ok・app・version だけ。
 //   ---- ここから下は originOk()：Origin ヘッダが無いか、同じホスト・localhost・127.0.0.1 のときだけ通す（ほかは 403）----
-//   POST /api/servers/apply     みんなのサーバーへの掲載申し込み → board.js（IP ごとの回数制限・入力の検証）
-//   POST /api/contact           お問い合わせ → board.js（同上）
+//   POST /api/contact           お問い合わせ → board.js（IP ごとの回数制限・入力の検証）
 //   GET  /api/admin/inbox       受付箱を読む（運営者用）。Authorization: Bearer <ADMIN_TOKEN> が一致しないと 403
 //   POST /api/admin/delete      受付箱から1件消す（運営者用）。同上
 //                               ADMIN_TOKEN は wrangler secret（手元は .dev.vars）で渡し、リポジトリには無い。未設定なら常に 403
@@ -41,7 +40,7 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
 
-    // 稼働確認：ほかのサーバーの「みんなのサーバー」一覧からも確かめられるよう、どこからでも読める。
+    // 稼働確認。どこからでも読める。
     // 返すのは稼働の有無と版だけ。
     if (url.pathname === "/api/health") {
       const headers = { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" };
@@ -56,11 +55,10 @@ export default {
 
     if (!originOk(request, url)) return new Response("forbidden", { status: 403 });
 
-    // 受付箱：掲載の申し込み・お問い合わせ（運営者が読む）
-    if (url.pathname === "/api/servers/apply" || url.pathname === "/api/contact") {
+    // 受付箱：お問い合わせ（運営者が読む）
+    if (url.pathname === "/api/contact") {
       if (request.method !== "POST") return new Response("method", { status: 405 });
-      const inner = url.pathname === "/api/contact" ? "https://board/contact" : "https://board/apply";
-      try { return await env.BOARD.get(env.BOARD.idFromName("global")).fetch(new Request(inner, request)); } catch (e) { return busy(); }
+      try { return await env.BOARD.get(env.BOARD.idFromName("global")).fetch(new Request("https://board/contact", request)); } catch (e) { return busy(); }
     }
     if (url.pathname === "/api/admin/inbox" || url.pathname === "/api/admin/delete") {
       const token = env.ADMIN_TOKEN;

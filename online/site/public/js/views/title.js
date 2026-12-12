@@ -3,7 +3,6 @@
 import { IS_OFFICIAL, OFFICIAL_HOST, OFFICIAL_URL, OFFLINE_URL, SELFHOST_URL, TERMS_URL } from "../config.js";
 import { S } from "../state.js";
 import { esc } from "../util.js";
-import { Servers, serversHtml } from "../servers.js";
 
 function creditLine() {
   return '<p class="hero-sub" style="font-size:12px;opacity:.85;margin-top:6px"><span class="app-version"></span>｜非公式ファンメイド版｜原案：たむらかえさん（<a href="https://www.youtube.com/watch?v=XOJwDgUwL_M" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">どんじゃす #16</a>）</p>';
@@ -46,11 +45,6 @@ export function viewTitle() {
         '<input id="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="' + esc(S.joinCode) + '" oninput="S.joinCode=this.value" placeholder="部屋コード（5文字）" />' +
         '<button type="button" class="btn" onclick="joinRoom()">部屋に入る</button>' +
       '</div>' +
-    '</div>' +
-
-    '<div class="panel">' +
-      '<button type="button" class="srv-toggle" onclick="toggleServers()" aria-expanded="' + Servers.open + '">🌐 みんなのサーバー（有志が立てたサーバー） ' + (Servers.open ? '▲' : '▼') + '</button>' +
-      (Servers.open ? '<div style="margin-top:10px;">' + serversHtml() + '</div>' : '') +
     '</div>' +
     footerHtml()
   );
@@ -97,10 +91,6 @@ export function viewDown() {
       '<div class="setting-label">🛠 オンラインで遊びたいなら：自分でサーバーを立てる</div>' +
       '<p class="muted" style="margin:0 0 10px;">家の PC で立てれば同じ Wi-Fi の人と、自分の Cloudflare（無料）に置けばどこからでも、上限を気にせず遊べます。</p>' +
       '<a class="btn block" href="' + SELFHOST_URL + '">自分でホストする方法を見る</a>' +
-    '</div>' +
-    '<div class="panel">' +
-      '<div class="setting-label">🌐 みんなのサーバー（有志が立てたサーバー）</div>' +
-      serversHtml() +
     '</div>' +
     '<div style="text-align:center;"><button type="button" class="btn subtle" onclick="backToTitle()">タイトルへ戻る</button></div>'
   );

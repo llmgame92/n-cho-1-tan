@@ -1,10 +1,9 @@
-// N長1短 online の画面: サーバーとの通信。使うのは同じサーバーの /api/health・/api/rooms・/api/rooms/<コード>/ws・/api/match だけ。
-// （みんなのサーバーの稼働確認だけは servers.js が外のサーバーの /api/health を読む）
+// N長1短 online の画面: サーバーとの通信。通信先は、この画面を配っている同じサーバーの
+// /api/health・/api/rooms・/api/rooms/<コード>/ws・/api/match だけ。
 
 import { getToken, saveName, setToken } from "./storage.js";
 import { S } from "./state.js";
 import { showToast } from "./util.js";
-import { loadServers } from "./servers.js";
 import { render } from "./render.js";
 
 // ---------------------------------------------------------------------------
@@ -72,7 +71,6 @@ function showDown(limited) {
   closeSocket();
   S.screen = "down";
   S.down = { limited: !!limited };
-  loadServers();
   S.view = null;
   SFX.buzzer();
   render();

@@ -8,7 +8,6 @@
 //   util.js     esc()・トースト・コピー
 //   net.js      サーバーとの通信（WebSocket・/api/*）と画面の切り替え
 //   actions.js  部屋の中での操作（サーバーへ送るメッセージ）
-//   servers.js  みんなのサーバー
 //   banner.js   画面下のバナー
 //   render.js   描画の土台
 //   views/      各画面の HTML（title / room / game / parts）
@@ -23,7 +22,6 @@ import {
   setSetting, loadDeck, resetDeck, addCpu, kick, startGame, copyInvite,
   setCustomKind, submitCustom, toggleCard, summonJoker, submitSelection, vote, ready
 } from "./actions.js";
-import { toggleServers } from "./servers.js";
 import { closeBanner } from "./banner.js";
 
 // 画面の HTML の onclick / oninput から呼ぶものだけを window に出す（これ以外は外から触れない）。
@@ -33,7 +31,7 @@ Object.assign(window, {
   startMatch, createRoom, joinRoom, retryOnline, backToTitle, leaveRoom,
   setSetting, loadDeck, resetDeck, addCpu, kick, startGame, copyInvite, copyText,
   setCustomKind, submitCustom, toggleCard, summonJoker, submitSelection, vote, ready,
-  toggleServers, closeBanner
+  closeBanner
 });
 
 // ---------------------------------------------------------------------------

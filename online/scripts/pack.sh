@@ -7,5 +7,5 @@ OUT="site/public/download/n-cho-1-tan-online-v${VER}.zip"
 mkdir -p site/public/download
 rm -f site/public/download/*.zip
 zip -qr "$OUT" README.md package.json core site scripts \
-  -x "*/node_modules/*" "*/.wrangler/*" "*.dev.vars" "site/public/download/*" "site/public/servers.json" "scripts/admin.sh" "*.DS_Store"
+  -x "*/node_modules/*" "*/.wrangler/*" "*.dev.vars" "site/public/download/*" "scripts/admin.sh" "*.DS_Store"
 echo "$OUT"

@@ -20,6 +20,3 @@ export const INBOX_MAX_ITEMS = 500;              // 預かる件数の上限（�
 export const INBOX_PER_IP_PER_HOUR = 5;          // 1つの IP アドレスから1時間に受け付ける件数（メモリ上だけの数え方）
 export const CONTACT_MESSAGE_MAX_LEN = 2000;     // お問い合わせの本文
 export const CONTACT_REPLY_MAX_LEN = 200;        // お問い合わせの返信先
-export const SERVER_NAME_MAX_LEN = 20;           // 掲載申し込みのサーバー名
-export const SERVER_NOTE_MAX_LEN = 80;           // 掲載申し込みのひとこと
-export const SERVER_HEALTH_TIMEOUT_MS = 6000;    // 掲載申し込みで相手の /api/health を確かめるときの待ち時間

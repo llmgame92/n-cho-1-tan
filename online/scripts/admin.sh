@@ -1,5 +1,5 @@
 #!/bin/sh
-# 運営者用：受付箱（掲載の申し込み・お問い合わせ）を読む／消す。
+# 運営者用：受付箱（お問い合わせ）を読む／消す。
 #   sh scripts/admin.sh inbox
 #   sh scripts/admin.sh delete '<key>'
 # 合言葉は ~/.config/n1tan-online/admin_token（画面に出さない）。
