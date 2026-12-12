@@ -1,8 +1,12 @@
-// N長1短 online の画面: ブラウザ（localStorage）に保存するもの。localStorage を読み書きするのはこのファイルだけ。Cookie は使わない。
+// N長1短 online の画面: ブラウザに保存するもの。localStorage・sessionStorage を読み書きするのはこのファイルだけ。Cookie は使わない。
+// localStorage（ブラウザを閉じても残る）
 //   n1on.name              … 自分で入れた名前（前後の空白を除いて12文字まで）
 //   n1on.tok.<部屋コード>   … その部屋に入り直すための合言葉。JSON {t: サーバーが発行した UUID, at: 保存した時刻}
 //                            起動時に、12時間より古いもの・形の違うもの・20件を超えた古いものを消す
 //   n1on.banner.closedAt   … 画面下のバナーの × を押した時刻（ミリ秒）。未来の時刻・数でないものは起動時に消す
+// sessionStorage（そのタブを閉じると消える）
+//   n1on.draft             … 書きかけの自作カードと選んでいるカード（読み込み直しても消えないように）。
+//                            部屋コード・段階・締め切りが同じときだけ戻す
 // 読んだ値は形を確かめてから使う（手で書き換えられていても画面が壊れないように）。
 // 保存できないブラウザ（プライベートモードなど）でも動くよう、失敗は黙って無視する。
 
@@ -11,6 +15,7 @@ import { isRoomCode } from "./config.js";
 const NAME_KEY = "n1on.name";
 const TOKEN_PREFIX = "n1on.tok.";
 const BANNER_KEY = "n1on.banner.closedAt";
+const DRAFT_KEY = "n1on.draft";
 
 const NAME_MAX = 12;   // 名前の入力欄の maxlength（views/title.js）と同じ
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
@@ -21,6 +26,7 @@ function get(store, key) { try { return store.getItem(key); } catch (e) { return
 function set(store, key, value) { try { store.setItem(key, value); } catch (e) { /* noop */ } }
 function del(store, key) { try { store.removeItem(key); } catch (e) { /* noop */ } }
 function local() { try { return window.localStorage; } catch (e) { return null; } }
+function session() { try { return window.sessionStorage; } catch (e) { return null; } }
 
 // 名前：制御文字を除き、前後の空白（全角の空白も）を除いて、12文字まで
 export function cleanName(raw) {
@@ -99,3 +105,11 @@ export function saveBannerClosedAt(at) {
   if (ls) set(ls, BANNER_KEY, String(Math.floor(at)));
 }
 
+// 書きかけ（sessionStorage）
+export function saveDraft(d) { const ss = session(); if (ss) set(ss, DRAFT_KEY, JSON.stringify(d)); }
+export function clearDraft() { const ss = session(); if (ss) del(ss, DRAFT_KEY); }
+export function loadDraft() {
+  const ss = session();
+  if (!ss) return null;
+  try { const d = JSON.parse(get(ss, DRAFT_KEY) || "null"); return d && typeof d === "object" ? d : null; } catch (e) { return null; }
+}

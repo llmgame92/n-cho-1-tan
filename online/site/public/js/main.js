@@ -3,7 +3,7 @@
 //
 // ファイルの分け方（矢印は import の向き。循環は無い）
 //   config.js   定数（版・リンク先・公式サーバーかどうか）
-//   storage.js  localStorage の読み書き
+//   storage.js  localStorage・sessionStorage の読み書き（形を確かめてから使う）
 //   state.js    画面の状態 S と、そこから読むだけの関数（me・isHost・残り秒数・優勝者）
 //   util.js     esc()・トースト・コピー
 //   sfx.js      効果音      fx.js  演出（紙吹雪・光の粒・フラッシュ・揺れ）
@@ -11,7 +11,9 @@
 //   net.js      WebSocket の開け閉め・送信（画面には触れない）
 //   render.js   描画の土台（上のバー・本体・下の決定ボタン・残り時間）→ views/
 //   views/      各画面の HTML（title / room / game / parts）
-//   banner.js   画面下のバナー        modal.js  ルール説明の開閉
+//   focus.js    描き直しをまたいでフォーカスを保つための要素の名前
+//   draft.js    書きかけ（自作カード・選んでいる手札）を sessionStorage に残して戻す
+//   banner.js   画面下のバナー        modal.js  ルール説明と確認の <dialog>
 //   actions.js  部屋の中での操作 → net・render
 //   session.js  画面の流れ（タイトル・マッチング・部屋・つながらない）とサーバーからの受信 → net・api・render
 //   events.js   data-action の委譲 → actions・session・banner・modal
@@ -24,13 +26,14 @@ import { render, initRender } from "./render.js";
 import { codeProblem, connectRoom, initSession } from "./session.js";
 import { isRoomCode, normalizeCode } from "./config.js";
 import { initEvents } from "./events.js";
-import { initModal } from "./modal.js";
+import { initConfirm, initModal } from "./modal.js";
 
 initSfx();
 FX.init();
 initRender();
 initEvents();
 initModal();
+initConfirm();
 pruneStorage();
 initSession();
 

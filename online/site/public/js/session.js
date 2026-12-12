@@ -19,6 +19,8 @@ import { FX, reducedMotion } from "./fx.js";
 import * as net from "./net.js";
 import { checkOnline, postRoom, roomExists } from "./api.js";
 import { render } from "./render.js";
+import { dropDraft, restoreDraft } from "./draft.js";
+import { openConfirm } from "./modal.js";
 
 const RETRY_BASE_MS = 500;
 const RETRY_MAX_MS = 10000;
@@ -324,6 +326,10 @@ function leaveToTitle(toast) {
 export function backToTitle() {
   stopAll();
   clearTimeout(downTimer);
+  dropDraft();
+  S.pending = {};
+  S.deckSent = null;
+  S.deckInput = "";
   S.screen = "title";
   S.view = null;
   S.code = null;
@@ -331,12 +337,20 @@ export function backToTitle() {
   S.connState = "ok";
   S.down = null;
   resetReconn();
-  try { history.replaceState(null, "", location.pathname); } catch (e) { /* noop */ }
+  releaseBack(() => { try { history.replaceState(null, "", location.pathname); } catch (e) { /* noop */ } });
   render();
   scrollTop();
 }
 
+// 対戦の途中（自作カード〜開票）か。退出・戻る・閉じる の前に確かめる
+function inGame() { return S.screen === "room" && !!S.view && ["custom", "select", "vote", "tally"].includes(S.view.status); }
+const LEAVE_MSG = "対戦の途中です。退出しますか？\n抜けているあいだ、あなたの番は CPU が代わりに出します。同じ端末で招待 URL を開くと、この対戦に戻れます。";
+
 export function leaveRoom() {
+  if (inGame()) { openConfirm(LEAVE_MSG, "退出する", doLeave); return; }
+  doLeave();
+}
+function doLeave() {
   if (S.view && S.view.status === "lobby") net.send({ type: "leave" });
   SFX.deselect();
   backToTitle();
@@ -361,6 +375,9 @@ function onState(v) {
     if (v.status === "select") { S.sel = []; S.jokerText = ""; }
     if (v.status === "custom") S.custom = blankCustom();
     if (v.status === "lobby" || v.status === "custom") { S.flipShown = 0; S.barsShown = ""; }
+    // 読み込み直した直後なら、書きかけ（自作カード・選んでいたカード）を戻す
+    if (!restoreDraft(v)) dropDraft();
+    if (inGame()) guardBack(); else releaseBack();
     playPhaseFx(v, prev);
     scrollTop();
   }
@@ -400,9 +417,39 @@ function playPhaseFx(v, prev) {
   } catch (e) { /* 音が鳴らない環境でも続ける */ }
 }
 
+// 対戦の途中にブラウザの「戻る」を押したら、確かめてから抜ける（同じ URL の履歴を1つ足しておき、戻されたら足し直して尋ねる）。
+// 対戦が終わった・部屋を出たときは、足した分を自分で戻して片付ける（「戻る」を2回押させない）
+let backGuarded = false;
+let afterPop = null;
+function guardBack() {
+  if (!inGame() || backGuarded) return;
+  try {
+    if (history.state && history.state.n1onGuard) backGuarded = true;   // 読み込み直した：足した履歴の上にいる
+    else { history.pushState({ n1onGuard: 1 }, "", location.href); backGuarded = true; }
+  } catch (e) { /* noop */ }
+}
+function releaseBack(then) {
+  if (!backGuarded) { if (then) then(); return; }
+  backGuarded = false;
+  afterPop = then || null;
+  try { history.back(); } catch (e) { runAfterPop(); }
+}
+function runAfterPop() { const f = afterPop; afterPop = null; if (f) f(); }
+function onPopState() {
+  if (afterPop) { runAfterPop(); return; }   // releaseBack が戻した
+  if (!backGuarded) return;
+  backGuarded = false;
+  if (!inGame()) return;   // 対戦が終わっていれば、そのまま戻る
+  guardBack();
+  openConfirm(LEAVE_MSG, "退出する", doLeave);
+}
+
 // 起動時に1回だけ
 export function initSession() {
   resetReconn();
+  window.addEventListener("popstate", onPopState);
+  // 対戦の途中にタブを閉じる・読み込み直すときは、ブラウザの確認を出す
+  window.addEventListener("beforeunload", ev => { if (inGame() && S.connState === "ok") { ev.preventDefault(); ev.returnValue = ""; } });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(true); });
   window.addEventListener("online", () => {
     if (S.screen === "down") { clearTimeout(downTimer); downTimer = null; retryOnline(); return; }

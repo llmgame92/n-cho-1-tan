@@ -48,6 +48,15 @@
     <button type="button" class="btn primary block" data-action="close-rules">閉じる</button>
   </dialog>
 
+  <dialog id="confirm-dialog" class="modal-box confirm-box" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
+    <h2 id="confirm-title">確認</h2>
+    <p id="confirm-msg" class="confirm-msg"></p>
+    <div class="btn-grid">
+      <button type="button" class="btn" data-action="confirm-no">続ける</button>
+      <button type="button" class="btn primary" id="confirm-yes" data-action="confirm-yes">はい</button>
+    </div>
+  </dialog>
+
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

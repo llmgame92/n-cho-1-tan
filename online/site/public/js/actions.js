@@ -7,6 +7,7 @@ import { SFX } from "./sfx.js";
 import { FX } from "./fx.js";
 import * as net from "./net.js";
 import { render } from "./render.js";
+import { keepDraft } from "./draft.js";
 
 function send(obj) {
   if (net.send(obj)) return true;
@@ -67,6 +68,7 @@ export function setCustomKind(i, kind) {
   if (!S.custom[i] || (kind !== "strength" && kind !== "flaw")) return;
   S.custom[i].kind = kind;
   SFX.select();
+  keepDraft();
   render();
 }
 export function submitCustom(skip) {
@@ -88,6 +90,7 @@ export function toggleCard(i) {
     S.sel.push(i);
     if (c.j) { SFX.joker(); FX.sparkleJoker(); } else SFX.select();
   }
+  keepDraft();
   render();
 }
 
@@ -100,6 +103,7 @@ const JOKER_IDEAS = [
 export function summonJoker() {
   S.jokerText = JOKER_IDEAS[Math.floor(Math.random() * JOKER_IDEAS.length)];
   SFX.joker();
+  keepDraft();
   render();
 }
 

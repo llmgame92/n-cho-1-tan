@@ -1,4 +1,4 @@
-// N長1短 online の画面: ルール説明（<dialog>）の開け閉め。
+// N長1短 online の画面: ルール説明と確認（どちらも <dialog>）の開け閉め。
 // showModal() で開くので、外の画面は操作できず、Esc で閉じられ、Tab は中だけを回る。
 // 閉じたら開いたボタンへフォーカスを戻す（そのボタンが描き直されていても、同じ名前の要素へ戻す。focus.js）。
 
@@ -37,6 +37,47 @@ export function initModal() {
     SFX.deselect();
     const el = findByKey(openerKey);
     openerKey = null;
+    if (el) focusQuietly(el);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 確認（退出など）。最初のフォーカスは「続ける」（取り消せない側を既定にしない）。Esc・背景は「続ける」と同じ
+// ---------------------------------------------------------------------------
+let onYes = null;
+let confirmOpenerKey = null;
+
+export function openConfirm(message, yesLabel, yes) {
+  const d = document.getElementById("confirm-dialog");
+  if (!d || d.open) return;
+  confirmOpenerKey = keyOf(document.activeElement);
+  document.getElementById("confirm-msg").textContent = message;
+  document.getElementById("confirm-yes").textContent = yesLabel;
+  onYes = yes;
+  SFX.select();
+  d.showModal();
+}
+
+export function answerConfirm(yes) {
+  const d = document.getElementById("confirm-dialog");
+  const fn = yes ? onYes : null;
+  onYes = null;
+  if (d && d.open) d.close();
+  if (fn) fn();
+}
+
+export function initConfirm() {
+  const d = document.getElementById("confirm-dialog");
+  if (!d) return;
+  d.addEventListener("click", ev => {
+    if (ev.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) answerConfirm(false);
+  });
+  d.addEventListener("close", () => {
+    onYes = null;
+    const el = findByKey(confirmOpenerKey);
+    confirmOpenerKey = null;
     if (el) focusQuietly(el);
   });
 }

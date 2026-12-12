@@ -9,7 +9,8 @@ import { S } from "./state.js";
 import * as A from "./actions.js";
 import * as session from "./session.js";
 import { closeBanner } from "./banner.js";
-import { openRuleModal, closeRuleModal } from "./modal.js";
+import { openRuleModal, closeRuleModal, answerConfirm } from "./modal.js";
+import { keepDraft } from "./draft.js";
 
 const intIndex = el => { const n = Number(el.dataset.index); return Number.isInteger(n) && n >= 0 && n < 100 ? n : -1; };
 
@@ -17,6 +18,8 @@ const CLICK = {
   "leave": () => session.leaveRoom(),
   "open-rules": () => openRuleModal(),
   "close-rules": () => closeRuleModal(),
+  "confirm-yes": () => answerConfirm(true),
+  "confirm-no": () => answerConfirm(false),
   "toggle-sound": () => A.toggleSound(),
   "close-banner": () => closeBanner(),
   "start-match": () => session.startMatch(),
@@ -47,8 +50,8 @@ const BIND = {
   name: el => { S.name = el.value; },
   joinCode: el => { S.joinCode = el.value; S.codeError = ""; },
   deck: el => { S.deckInput = el.value; },
-  joker: el => { S.jokerText = el.value; },
-  custom: el => { const i = intIndex(el); if (S.custom[i]) S.custom[i].text = el.value; }
+  joker: el => { S.jokerText = el.value; keepDraft(); },
+  custom: el => { const i = intIndex(el); if (S.custom[i]) { S.custom[i].text = el.value; keepDraft(); } }
 };
 
 export function initEvents() {
