@@ -6,3 +6,10 @@ compatibility_date = "2026-10-01"
 [[services]]
 binding = "CORE"
 service = "n1tan-online-core"
+
+# プレビュー（ステージング。docs/OPERATIONS.md の「ステージング」）：wrangler pages deploy --branch staging で公開した画面は、
+# 本番の core ではなくステージングの core（n1tan-online-core-staging）を呼ぶ。上のトップレベル（本番）は変えない。
+[env.preview]
+[[env.preview.services]]
+binding = "CORE"
+service = "n1tan-online-core-staging"

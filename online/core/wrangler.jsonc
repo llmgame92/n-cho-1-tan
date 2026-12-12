@@ -27,5 +27,36 @@
     { "name": "RL_ADMIN", "namespace_id": "1603", "simple": { "limit": 10, "period": 60 } },
     { "name": "RL_HEALTH", "namespace_id": "1605", "simple": { "limit": 120, "period": 60 } }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // ステージング（docs/OPERATIONS.md の「ステージング」）：npx wrangler deploy --env staging で、本番とは別の Worker
+  // n1tan-online-core-staging として公開する。Durable Objects も保存先も本番とは別。上のトップレベル（本番）は変えない。
+  // バインディング（vars・durable_objects・ratelimits）は環境へ引き継がれないので、ここに同じものを書く。
+  // ratelimits の namespace_id は本番（1601〜1605）と重ならない 1611〜1615 にする（数え方を本番と混ぜない）。
+  "env": {
+    "staging": {
+      "name": "n1tan-online-core-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "MAINTENANCE": "0" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "ROOMS", "class_name": "GameRoom" },
+          { "name": "MATCH", "class_name": "Matchmaker" },
+          { "name": "BOARD", "class_name": "Board" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Matchmaker"] },
+        { "tag": "v2", "new_sqlite_classes": ["Board"] }
+      ],
+      "ratelimits": [
+        { "name": "RL_CREATE", "namespace_id": "1611", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_MATCH", "namespace_id": "1614", "simple": { "limit": 30, "period": 60 } },
+        { "name": "RL_JOIN", "namespace_id": "1612", "simple": { "limit": 120, "period": 60 } },
+        { "name": "RL_ADMIN", "namespace_id": "1613", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_HEALTH", "namespace_id": "1615", "simple": { "limit": 120, "period": 60 } }
+      ],
+      "observability": { "enabled": true }
+    }
+  }
 }

@@ -101,6 +101,21 @@ mkdir -p /tmp/n1tan-stop && printf '<!DOCTYPE html><meta charset="utf-8"><title>
 Cloudflare に上げるのは `local/public/`・`online/site/public/`・`online/site/functions/`・`online/core/` だけです。リポジトリのルートや `docs/`・`.github/` などは上げません。
 上げるフォルダに文書・`.env`・`package.json` などが入っていないことは、手順 1 の `check-public-dirs.mjs` が確かめます（ディスク上の中身も見ます）。
 
+### ステージング（本番の前に、公開した形で確かめる）
+
+本番とは別の core と画面に出して、本番と同じ Cloudflare の上で確かめるための場所です。部屋・受付箱・回数の制限の数え方は本番と分かれています。
+
+| 出すもの | 設定 | 公開コマンド |
+|---|---|---|
+| core | `online/core/wrangler.jsonc` の `env.staging`（Worker 名 `n1tan-online-core-staging`。Durable Objects は本番と別。回数の制限の `namespace_id` は 1611〜1615） | `cd online/core && npx wrangler deploy --env staging` |
+| 画面 | `online/site/wrangler.toml` の `[env.preview]`（`CORE` → `n1tan-online-core-staging`）。`main` 以外のブランチはプレビューとして扱われ、この設定を使う | `cd online && sh scripts/pack.sh && cd site && npx wrangler pages deploy --branch staging` |
+
+- URL：https://staging.n-cho-1-tan-online.pages.dev
+- core を先に出してから画面を出します（画面だけ先に出すと、`/api/*` が古い core か、まだ無い core を呼びます）。
+- 本番の設定（`wrangler.jsonc` のトップレベル・`wrangler.toml` のトップレベルの `[[services]]`）はステージングのために変えません。
+  `env` を足したので、本番の `npm run deploy:core`（`wrangler deploy`）は「環境を指定していない」と警告を出しますが、そのままトップレベル（本番）に出ます。
+- ステージングの画面は公式のホスト名の下（`*.n-cho-1-tan-online.pages.dev`）なので、画面は公式サーバーと同じ扱いになります（`js/config.js` の `IS_OFFICIAL`。「有志のサーバー」の注意書きは出ません）。
+
 ## 5. 費用と無料枠
 
 - Cloudflare は **Workers の無料プラン**で使います。無料プランのままなら、上限を超えても請求は来ません。その日はオンライン対戦が使えなくなり、日本時間の午前9時（UTC 0時）に戻ります。
