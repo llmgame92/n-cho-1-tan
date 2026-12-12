@@ -29,7 +29,7 @@ export function viewTitle() {
       '<div class="hero-emblem">◆ CLASSIC TABLETOP CARD GAME ◆</div>' +
       '<h1 class="hero-title" tabindex="-1" data-screen-heading>N長1短ゲーム</h1>' +
       '<p class="hero-sub">指定されたポジションで、強烈な「短所」を手札の「長所」で相殺せよ。<br>より少ない枚数で「これなら許せる」と思わせた人の勝ち。</p>' +
-      '<p class="hero-sub hero-meta">v0.0.1｜非公式ファンメイド版｜原案：たむらかえさん（<a class="link-inherit" href="' + SOURCE_VIDEO_URL + '" target="_blank" rel="noopener noreferrer">どんじゃす #16</a>）｜<a class="link-inherit" href="' + TERMS_URL + '" target="_blank" rel="noopener">免責事項</a></p>' +
+      '<p class="hero-sub hero-meta">v0.0.1｜非公式ファンメイド版｜原案：たむらかえさん（<a class="link-inherit" href="' + SOURCE_VIDEO_URL + '" target="_blank" rel="noopener noreferrer">どんじゃす #16</a>）｜プログラムは生成AIを使って作成しました｜<a class="link-inherit" href="' + TERMS_URL + '" target="_blank" rel="noopener">免責事項</a></p>' +
       '<div class="hero-actions">' +
         '<button type="button" class="btn subtle" data-action="open-rules">📖 ルール説明</button>' +
         '<a class="btn primary" href="' + ONLINE_URL + '">🌐 オンライン対戦（N長1短 online）</a>' +
