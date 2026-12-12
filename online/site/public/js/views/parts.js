@@ -22,7 +22,7 @@ export function playerBadges(p, v) {
 // 設定の切り替えボタン（ホストだけ押せる）。setting と value は決まった値だけを渡す。
 export function segBtn(enabled, active, setting, value, label) {
   return '<button type="button" class="seg-btn ' + (active ? 'active' : '') + '" aria-pressed="' + !!active + '"' +
-    (enabled ? ' data-action="set-setting" data-setting="' + esc(setting) + '" data-value="' + esc(value) + '"' : ' disabled') + '>' + esc(label) + '</button>';
+    (enabled ? ' data-action="set-setting" data-setting="' + esc(setting) + '" data-value="' + esc(value) + '"' + busyAttr("settings") : ' disabled') + '>' + esc(label) + '</button>';
 }
 
 export function positionBanner(pos) {
@@ -38,6 +38,9 @@ export function positionBanner(pos) {
     '</section>'
   );
 }
+
+// 送った操作の結果を待っているあいだはボタンを押せなくする（二度押しを防ぐ。actions.js の sendOnce）
+export function busyAttr(key) { return S.pending[key] ? ' disabled aria-busy="true"' : ''; }
 
 // 各画面の見出し（h1）。visible でなければ読み上げだけ。フォーカスの戻り先にもなる（render.js）
 export function screenH1(text, visible) {

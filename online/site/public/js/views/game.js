@@ -2,7 +2,7 @@
 
 import { S, isHost, me, winnersOf } from "../state.js";
 import { esc } from "../util.js";
-import { byTag, chipHtml, flawsHtml, positionBanner, presCard, scoreStrip, screenH1, timerHtml } from "./parts.js";
+import { busyAttr, byTag, chipHtml, flawsHtml, positionBanner, presCard, scoreStrip, screenH1, timerHtml } from "./parts.js";
 
 export function viewSelect(v) {
   const p = me();
@@ -48,7 +48,7 @@ export function viewSelect(v) {
           '<label class="setting-label m-0" for="joker-input">👑 JOKER：オリジナル長所を入力</label>' +
           '<button type="button" class="btn subtle" data-action="summon-joker">🎲 切り札アイデアを召喚</button>' +
         '</div>' +
-        '<input id="joker-input" type="text" maxlength="30" value="' + esc(S.jokerText) + '" data-bind="joker" placeholder="例：短所すら愛嬌に見える圧倒的な人柄" />' +
+        '<input id="joker-input" type="text" maxlength="30" aria-label="JOKER の長所（30文字まで）" value="' + esc(S.jokerText) + '" data-bind="joker" placeholder="例：短所すら愛嬌に見える圧倒的な人柄" />' +
       '</div>'
     ) : '')
   );
@@ -68,7 +68,7 @@ export function viewVote(v) {
       v.players.map(q => (
         '<div class="pres-card ' + (!voted ? 'votable' : '') + (v.you.vote === q.id ? ' my-vote' : '') + '"' + (!voted ? ' data-action="vote" data-pid="' + esc(q.id) + '"' : '') + '>' +
           presCard(q, v, !voted
-            ? '<button type="button" class="btn primary block mt-8" data-action="vote" data-pid="' + esc(q.id) + '">' + esc(q.name) + ' に投票する</button>'
+            ? '<button type="button" class="btn primary block mt-8" data-action="vote" data-pid="' + esc(q.id) + '"' + busyAttr("vote") + '>' + esc(q.name) + ' に投票する</button>'
             : (v.you.vote === q.id ? '<div class="pill gold-mini mt-8">あなたの1票</div>' : '')) +
         '</div>'
       )).join("") +
@@ -111,17 +111,24 @@ export function viewTally(v) {
     '<div class="panel center">' +
       (p && p.ready
         ? '<p class="muted mb-6">ほかの人を待っています</p>'
-        : '<button type="button" class="btn primary block" data-action="ready">' + (v.round < v.maxRounds ? '第' + (Number(v.round) + 1) + '回戦へ進む' : '最終結果を見る') + '</button>') +
+        : '<button type="button" class="btn primary block" data-action="ready"' + busyAttr("ready") + '>' + (Number(v.round) < Number(v.maxRounds) ? '第' + (Number(v.round) + 1) + '回戦へ進む' : '最終結果を見る') + '</button>') +
       '<div class="mt-8">' + timerHtml(v.deadline, "自動で進むまで") + '</div>' +
     '</div>'
   );
 }
 
+// 同点は同じ順位（1位・1位・3位）
+function rankOf(r, x) { return 1 + r.filter(y => Number(y.score) > Number(x.score)).length; }
+
+// 𝕏 に投稿する文。ほかの人の名前は載せず、自分の結果だけ
 function shareText(v) {
   const r = v.ranking || [];
-  const winners = winnersOf(r).map(x => x.name).join("・");
-  return "【N長1短 online 3回戦の結果】\nポジション：" + (v.position ? v.position.name : "") + "\n優勝：" + winners + "\n" +
-    r.map(x => x.name + "：" + x.score + "pt").join(" / ") + "\n#N長1短ゲーム\n" + location.origin + location.pathname;
+  const mine = r.find(x => x.id === v.youId);
+  const rank = mine ? rankOf(r, mine) : 0;
+  const result = !mine ? "遊びました"
+    : rank === 1 ? "総合優勝しました！（" + Number(mine.score) + "pt）"
+    : r.length + "人中 " + rank + "位でした（" + Number(mine.score) + "pt）";
+  return "【N長1短 online】3回戦で" + result + "\nポジション：" + (v.position ? v.position.name : "") + "\n#N長1短ゲーム\n" + location.origin + location.pathname;
 }
 
 export function viewFinal(v) {
@@ -136,9 +143,9 @@ export function viewFinal(v) {
     '<div class="brass-banner brass-final">👑 総合優勝：' + esc(winners) + ' 👑</div>' +
     '<div class="panel">' +
       '<div class="rank-grid">' +
-        r.map((x, i) => (
+        r.map(x => (
           '<div class="pres-card rank-card ' + (x.score === max ? 'winner-glow' : '') + '">' +
-            '<div class="muted-dark rank-pos">' + (x.score === max ? '👑 ' : '') + (i + 1) + '位</div>' +
+            '<div class="muted-dark rank-pos">' + (x.score === max ? '👑 ' : '') + rankOf(r, x) + '位</div>' +
             '<div class="rank-name">' + esc(x.name) + (x.id === v.youId ? '（あなた）' : '') + '</div>' +
             '<div class="rank-score">' + Number(x.score) + 'pt</div>' +
           '</div>'

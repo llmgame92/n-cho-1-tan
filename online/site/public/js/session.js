@@ -141,10 +141,14 @@ export function startMatch() {
 // 部屋を作る・入る
 // ---------------------------------------------------------------------------
 export async function createRoom() {
-  if (!requireName()) return;
+  if (S.busy.create || !requireName()) return;   // 二度押しで部屋が2つできないように
   SFX.submit();
-  const r = await postRoom();
+  S.busy.create = true;
+  render();
+  let r;
+  try { r = await postRoom(); } finally { S.busy.create = false; }
   if (S.screen !== "title") return;
+  render();
   if (r.code) {
     const code = normalizeCode(r.code);
     if (isRoomCode(code)) { connectRoom(code); return; }
@@ -214,7 +218,10 @@ function onRoomMessage(code, m) {
   } else if (m.type === "error") {
     SFX.buzzer();
     showToast(String(m.message || ""));
-    if (m.fatal) leaveToTitle(null);   // 直後に 4000 / 4003 で閉じられる。理由はいまのトーストで出した
+    S.pending = {};
+    S.deckSent = null;   // デッキを読み込めなかった：貼った URL は入力欄に残す
+    if (m.fatal) { leaveToTitle(null); return; }   // 直後に 4000 / 4003 で閉じられる。理由はいまのトーストで出した
+    render();
   }
 }
 
@@ -345,6 +352,8 @@ function onState(v) {
   S.offset = Number(v.now) - Date.now() || 0;
   S.view = v;
   S.connState = "ok";
+  S.pending = {};
+  if (S.deckSent && v.deck && v.deck.shared) { S.deckInput = ""; S.deckSent = null; }   // 読み込めたので入力欄を空にする
   resetReconn();
   const changed = prev !== v.status || prevRound !== v.round;
   if (changed) {

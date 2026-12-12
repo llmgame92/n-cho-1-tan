@@ -65,6 +65,8 @@ export function initEvents() {
     const fn = BIND[el.dataset.bind];
     if (fn) fn(el);
   });
+  // 選んでコピーする欄（LAN の http など）：押したら全体を選ぶ
+  document.addEventListener("focusin", ev => { if (ev.target.dataset && ev.target.dataset.selectAll) ev.target.select(); });
   document.addEventListener("keydown", ev => {
     if (ev.key !== "Enter" || ev.isComposing || ev.keyCode === 229) return;
     const el = ev.target.closest && ev.target.closest("[data-enter]");

@@ -1,10 +1,13 @@
 // N長1短 online の画面: 部屋の画面（ロビー・自作カード）と、状態ごとの振り分け。
 
 import { OFFLINE_URL } from "../config.js";
-import { S, isHost, me } from "../state.js";
+import { S, inviteUrl, isHost, me } from "../state.js";
 import { esc } from "../util.js";
-import { playerBadges, segBtn, timerHtml } from "./parts.js";
+import { busyAttr, playerBadges, segBtn, timerHtml } from "./parts.js";
 import { viewFinal, viewSelect, viewTally, viewVote } from "./game.js";
+
+// クリップボードも共有も使えない（安全でない接続＝LAN の http など）か
+function manualCopy() { return !window.isSecureContext || !(navigator.clipboard && navigator.clipboard.writeText); }
 
 export function viewRoom() {
   const v = S.view;
@@ -37,6 +40,15 @@ function viewLobby(v) {
         '<button type="button" class="btn primary" data-action="copy-invite">🔗 招待 URL を送る</button>' +
         '<button type="button" class="btn subtle" data-action="copy-code">コードをコピー</button>' +
       '</div>' +
+      // クリップボードが使えない（LAN の http など）ときは、選んでコピーできる欄を出す
+      (manualCopy()
+        ? '<div class="manual-copy">' +
+            '<label class="setting-label" for="invite-url">招待 URL（選んで長押しでコピー）</label>' +
+            '<input id="invite-url" type="text" readonly value="' + esc(inviteUrl()) + '" data-select-all="1" />' +
+            '<label class="setting-label mt-8" for="invite-code">部屋コード</label>' +
+            '<input id="invite-code" type="text" readonly value="' + esc(v.code) + '" data-select-all="1" />' +
+          '</div>'
+        : '') +
     '</div>' +
 
     '<div class="panel">' +
@@ -46,11 +58,11 @@ function viewLobby(v) {
           '<div class="lobby-row">' +
             '<span class="conn-dot ' + (p.connected ? 'on' : '') + '"></span>' +
             '<strong>' + esc(p.name) + '</strong>' + playerBadges(p, v) +
-            (host && p.id !== v.youId ? '<button type="button" class="btn subtle mini" data-action="kick" data-pid="' + esc(p.id) + '">外す</button>' : '') +
+            (host && p.id !== v.youId ? '<button type="button" class="btn subtle mini" data-action="kick" data-pid="' + esc(p.id) + '"' + busyAttr("kick:" + p.id) + ' aria-label="' + esc(p.name) + ' を外す">外す</button>' : '') +
           '</div>'
         )).join("") +
       '</div>' +
-      (host && v.players.length < 4 ? '<button type="button" class="btn subtle block mt-10" data-action="add-cpu">＋ CPU を入れる</button>' : '') +
+      (host && v.players.length < 4 ? '<button type="button" class="btn subtle block mt-10" data-action="add-cpu"' + busyAttr("addCpu") + '>＋ CPU を入れる</button>' : '') +
     '</div>' +
 
     '<div class="panel">' +
@@ -77,19 +89,19 @@ function viewLobby(v) {
       '<div class="setting-group">' +
         '<span class="setting-label">デッキ</span>' +
         '<div class="deck-now">' + (v.deck.shared ? '🃏 共有デッキ' : '標準デッキ') + '（短所' + Number(v.deck.flaws) + '・長所' + Number(v.deck.strengths) + '）' +
-          (host && v.deck.shared ? '<button type="button" class="btn subtle mini" data-action="reset-deck">標準に戻す</button>' : '') +
+          (host && v.deck.shared ? '<button type="button" class="btn subtle mini" data-action="reset-deck"' + busyAttr("deck") + '>標準に戻す</button>' : '') +
         '</div>' +
         (host
           ? '<div class="join-row deck-row">' +
-              '<input id="deck-input" type="text" autocomplete="off" value="' + esc(S.deckInput) + '" data-bind="deck" data-enter="load-deck" placeholder="共有デッキの URL を貼り付け" />' +
-              '<button type="button" class="btn" data-action="load-deck">読み込む</button>' +
+              '<input id="deck-input" type="text" autocomplete="off" aria-label="共有デッキの URL かコード" value="' + esc(S.deckInput) + '" data-bind="deck" data-enter="load-deck" placeholder="共有デッキの URL を貼り付け" />' +
+              '<button type="button" class="btn" data-action="load-deck"' + busyAttr("deck") + '>読み込む</button>' +
             '</div>' +
             '<p class="muted mt-6">デッキは<a class="link-inherit" href="' + OFFLINE_URL + '" target="_blank" rel="noopener">1台版</a>の「デッキ編集」→「このデッキを共有」で作れます。</p>'
           : '') +
         (v.deck.shortage ? '<p class="deck-warn">' + esc(v.deck.shortage) + '</p>' : '') +
       '</div>' +
       (host
-        ? '<button type="button" class="btn primary block" data-action="start-game">対戦をはじめる（3回戦）</button>' +
+        ? '<button type="button" class="btn primary block" data-action="start-game"' + busyAttr("start") + '>対戦をはじめる（3回戦）</button>' +
           (v.players.length < 2 ? '<p class="muted mt-8">2人以上で始められます。CPU を入れても始められます。</p>' : '')
         : '<p class="muted m-0 center">ホストが始めるのを待っています…</p>') +
     '</div>'
@@ -128,8 +140,8 @@ function viewCustom(v) {
             '</div>'
           )).join("") +
           '<div class="btn-grid mt-10">' +
-            '<button type="button" class="btn primary" data-action="submit-custom">これで決定</button>' +
-            '<button type="button" class="btn" data-action="skip-custom">入れずに進む</button>' +
+            '<button type="button" class="btn primary" data-action="submit-custom"' + busyAttr("custom") + '>これで決定</button>' +
+            '<button type="button" class="btn" data-action="skip-custom"' + busyAttr("custom") + '>入れずに進む</button>' +
           '</div>' +
           '<p class="muted mt-8">ほかの参加者に表示されます。人を傷つける言葉や個人情報は書かないでください。</p>' +
         '</div>')

@@ -32,8 +32,13 @@ export function announce(msg) {
   requestAnimationFrame(() => { el.textContent = text; });
 }
 
-export function copyText(text, msg) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => showToast(text));
-  } else showToast(text);
+// コピー。クリップボードが使えない（LAN の http など）ときは、fallbackId の欄を選んで、長押しでコピーするよう案内する
+export function copyText(text, msg, fallbackId) {
+  const manual = () => {
+    const el = fallbackId && document.getElementById(fallbackId);
+    if (el) { el.focus(); el.select(); showToast("選んだ文字を長押し（右クリック）してコピーしてください"); }
+    else showToast(text);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(manual);
+  else manual();
 }

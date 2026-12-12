@@ -26,6 +26,9 @@ export const S = {
   codeError: "",            // 部屋コードの入力の誤り（タイトルの入力欄の下に出す）
   connState: "ok",          // ok | connecting | reconnecting | replaced（別のタブで開いた）| failed（4009）
   reconn: { tries: 0, nextAt: 0, reason: null },   // つなぎ直しの回数・次に試す時刻・帯の文言（null | offline | limited | server）
+  pending: {},              // 送ったが、まだ結果の state が来ていない操作（二度押しを防ぐ。actions.js）
+  busy: {},                 // HTTP で待っている操作（部屋を作る）
+  deckSent: null,           // 読み込みを頼んだ共有デッキ（読み込めたら入力欄を空にする。失敗したら残す）
   barsShown: "",            // 開票バーを伸ばした回（"回/段階"。描き直しで伸び直さない）
   flipShown: 0,             // 2枚目の短所をめくって見せた回
   composing: false,         // 日本語の変換中は描き直さない
@@ -34,6 +37,8 @@ export const S = {
 
 export function me() { return S.view ? S.view.players.find(p => p.id === S.view.youId) || null : null; }
 export function isHost() { return !!S.view && S.view.hostId === S.view.youId; }
+// 招待 URL（このサーバーのトップに ?r=<部屋コード>）
+export function inviteUrl() { return location.origin + location.pathname + "?r=" + S.code; }
 export function serverNow() { return Date.now() + S.offset; }
 export function secondsLeft(deadline) {
   if (!deadline) return null;

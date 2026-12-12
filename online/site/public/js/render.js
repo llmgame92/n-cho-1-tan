@@ -68,7 +68,7 @@ function renderStickyBar() {
     bar.innerHTML =
       '<div class="sticky-bar-inner">' +
         '<span class="pill">選択中：' + S.sel.length + '枚</span>' +
-        '<button type="button" class="btn primary sticky-submit" data-action="submit-selection">この' + S.sel.length + '枚で決定する</button>' +
+        '<button type="button" class="btn primary sticky-submit" data-action="submit-selection"' + (S.pending.select ? ' disabled aria-busy="true"' : '') + '>この' + S.sel.length + '枚で決定する</button>' +
       '</div>';
   } else {
     bar.hidden = true;

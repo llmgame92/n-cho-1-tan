@@ -175,3 +175,6 @@ h1:focus { outline: none; }
 .topbar, .sticky-bar { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
 .container { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
 input { min-height: 44px; }
+/* 選んでコピーする欄（LAN の http など、クリップボードが使えないとき） */
+.manual-copy { max-width: 420px; margin: 12px auto 0; text-align: left; }
+.manual-copy input { text-transform: none; letter-spacing: normal; font-size: max(16px, 1rem); }
