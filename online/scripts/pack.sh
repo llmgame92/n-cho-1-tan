@@ -31,7 +31,9 @@ node -e '
   if (!w || !w.version) throw new Error("package-lock.json に wrangler がありません");
   const keep = ["dev", "deploy:core", "deploy:site"];
   p.scripts = Object.fromEntries(Object.entries(p.scripts).filter(([k]) => keep.includes(k)));
-  p.scripts["deploy:site"] = "cd site && wrangler pages deploy --branch main"; // 配布物には pack.sh が無い
+  // 配布物には pack.sh も、運営者用の本番前の検査（../scripts/release-check.mjs）も無い
+  p.scripts["deploy:core"] = "cd core && wrangler deploy";
+  p.scripts["deploy:site"] = "cd site && wrangler pages deploy --branch main";
   p.devDependencies = { wrangler: w.version };
   fs.writeFileSync(out, JSON.stringify(p, null, 2) + "\n");
 ' "$SRC" "$TMP/pkg/package.json"

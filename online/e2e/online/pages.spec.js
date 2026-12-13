@@ -13,7 +13,7 @@ test("ルールの説明がタイトルと部屋の上のバーから開いて�
   await page.getByRole("button", { name: "📖 ルール説明" }).click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("基本ルール")).toBeVisible();
-  await expect(dialog.getByText("v0.0.1")).toBeVisible();
+  await expect(dialog.getByText("v0.2.0")).toBeVisible();
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toBeHidden();
 

@@ -15,7 +15,7 @@ v1（最初に公開していた版。文書はありません）からの主な
 
 | メソッド・パス | 成功 | 失敗 |
 |---|---|---|
-| `GET`・`HEAD /api/health` | 200 `{ok:true, app:"n-cho-1-tan-online", version:"v0.0.1"}` | 429 `rate` |
+| `GET`・`HEAD /api/health` | 200 `{ok:true, app:"n-cho-1-tan-online", version:"v0.2.0"}` | 429 `rate` |
 | `POST /api/rooms`（本文なし） | 200 `{code:"<部屋コード>"}` | 429 `rate`・503 `capacity`・500 `internal` |
 | `GET /api/rooms/<コード>` | 200 `{exists:true, status, players:<人数>, max:4}` | 400 `{error:"コードの形が違います"}`・429 `rate`・404 `{exists:false}` |
 | `GET /api/rooms/<コード>/ws` | 101（WebSocket。下記） | 400・429 `rate`・404 `{error:"not found"}`（部屋が無い）・426（`Upgrade: websocket` が無い） |

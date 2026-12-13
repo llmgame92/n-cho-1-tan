@@ -1,6 +1,6 @@
 {
   "name": "n-cho-1-tan-online",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "private": true,
   "description": "N長1短 online（非公式ファンメイド版）。原案：たむらかえさん（どんじゃす #16）",
   "type": "module",
@@ -9,9 +9,12 @@
     "test": "node --test test/*.test.js",
     "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js",
     "e2e": "playwright test",
-    "deploy:core": "cd core && wrangler deploy",
-    "deploy:site": "sh scripts/pack.sh && cd site && wrangler pages deploy --branch main",
-    "pack": "sh scripts/pack.sh"
+    "deploy:core": "node ../scripts/release-check.mjs && cd core && wrangler deploy",
+    "deploy:site": "node ../scripts/release-check.mjs && sh scripts/pack.sh && cd site && wrangler pages deploy --branch main",
+    "deploy:local": "node ../scripts/release-check.mjs && wrangler pages deploy ../local/public --project-name n-cho-1-tan --branch main",
+    "deploy:staging": "cd core && wrangler deploy --env staging && cd .. && sh scripts/pack.sh && cd site && wrangler pages deploy --branch staging && cd .. && wrangler pages deploy ../local/public --project-name n-cho-1-tan --branch staging",
+    "pack": "sh scripts/pack.sh",
+    "release:check": "node ../scripts/release-check.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

@@ -73,6 +73,8 @@ docs/
 scripts/
   verify-deploy.sh              公開中のサイトの画面のファイルが、このリポジトリと同じかを SHA-256 で確かめる
   check-public-dirs.mjs         Cloudflare に上げるフォルダに、上げてはいけないファイル（文書・.env・package.json など）が無いかを確かめる
+  sync-version.mjs              版番号を online/package.json の version から画面・サーバー・文書・試験に写す。--check で写しが同じか・ほかの場所に版番号の手書きが無いかを確かめる
+  release-check.mjs             本番に出す前の検査（タグ・CHANGELOG・push・CI）。npm run deploy:core / deploy:site / deploy:local が最初に実行する
   sync-shared.mjs               shared/ を2か所（local/public/js/shared/ と online/core/src/shared/）へ、shared/ui/ を両方の版の画面（js/ui/ と ui.css）へ写す。--check で写しが同じか確かめる
   sync-shared.json              写す先の一覧
   serve-static.mjs              手元の確認用の静的サーバー（127.0.0.1 だけ。_headers の CSP などを付け、無いパスには 404.html を返す。本番と同じ）
@@ -109,7 +111,7 @@ local/public/                   1台で遊ぶ版（このフォルダをその�
     ui/                         shared/ui/ の写し（直接は直さない）
 online/                         オンライン版
   README.md                     配布 zip に入る手順書（自分でホストする人向け）
-  package.json                  npm run dev / test / test:integration / e2e / deploy:core / deploy:site / pack
+  package.json                  npm run dev / test / test:integration / e2e / deploy:core / deploy:site / deploy:local / deploy:staging / pack / release:check。版番号の正本（version）
   package-lock.json             依存（wrangler と、試験用の @playwright/test）の版を固定する
   playwright.config.js          通し試験（E2E）の設定
   core/                         Worker と Durable Objects（サーバー側）
@@ -263,12 +265,13 @@ npm run e2e              # オンライン版と1台で遊ぶ版の通し試験�
 cd online
 npm ci
 npx wrangler login
-npm run deploy:core                                   # Worker と Durable Objects・IP ごとの回数制限
+(cd core && npx wrangler deploy)                      # Worker と Durable Objects・IP ごとの回数制限
 npx wrangler pages project create （名前） --production-branch main
 # site/wrangler.toml の name を（名前）に書き換えて、コミットしてから
-npm run deploy:site                                   # 配布 zip を作り直してから、画面と Pages Functions を置く
+sh scripts/pack.sh && (cd site && npx wrangler pages deploy --branch main)   # 配布 zip を作り直してから、画面と Pages Functions を置く
 ```
 
+- `npm run deploy:core`・`deploy:site`・`deploy:local` は運営者が公式サイトに出すためのコマンドで、先に `scripts/release-check.mjs`（タグ・CHANGELOG・CI がそろっているか）を通します。自分でホストするときは上のとおり `wrangler` を直接使ってください。
 - **IP ごとの回数制限**：`core/wrangler.jsonc` の `ratelimits` に、Rate Limiting のバインディング `RL_CREATE`・`RL_MATCH`・`RL_JOIN`・`RL_ADMIN`・`RL_HEALTH` があります。これを消すと、Worker のメモリの上だけの弱い数え方になります（`core/src/ratelimit.js`）。
   `namespace_id` は同じ Cloudflare アカウントの中で重ならない番号にします（同じ番号を使う Worker どうしは、数えた回数を分け合います）。
 - **配布 zip**：`npm run pack`（`deploy:site` も先にこれを実行します）は、`online/scripts/pack.sh` で `site/public/download/n-cho-1-tan-online-v<版>.zip` を作ります。
@@ -302,6 +305,12 @@ sh scripts/verify-deploy.sh
 広告の配信網・追跡のスクリプトは使っておらず、ほかに広告はありません。このお知らせは公式サーバーだけに出し、自分でホストしたサーバーには出ません（`online/site/public/js/config.js` の `IS_OFFICIAL`）。
 
 ## 8. 履歴の読み方
+
+本番に出した版には `vX.Y.Z` のタグを付けています。版ごとに変わったことは [CHANGELOG.md](CHANGELOG.md) にあり、GitHub の Releases にも同じものを載せています。
+版の出し方とコミットの書き方は [docs/OPERATIONS.md](docs/OPERATIONS.md) の「4. 版を出す」にあります。
+
+- `v0.1.0`（2026-12-12）：取り込みから、安全面の総点検と直しまで（下の 1〜4）
+- `v0.2.0`（2026-12-13）：はじめての人向けの改善とルールの変更
 
 `git log --reverse` で古い順に読めます。大きく分けると次の流れです。
 

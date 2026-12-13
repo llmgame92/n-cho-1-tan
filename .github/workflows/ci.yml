@@ -52,6 +52,9 @@ jobs:
       - name: shared/ の写しが正本と同じか
         run: node ../scripts/sync-shared.mjs --check
 
+      - name: 版番号の写し・CHANGELOG の節・版番号の手書きが無いか
+        run: node ../scripts/sync-version.mjs --check
+
       - name: 単体テスト
         run: npm test
 

@@ -1,7 +1,7 @@
 // N長1短 online の画面: 定数（版・リンク先・公式サーバーかどうか）。ほかのファイルを import しない。
 // 版の表記・公式サーバーのホスト名はここだけに書く（doc.js も ここから読む）。
 
-export const APP_VERSION = "v0.0.1";
+export const APP_VERSION = "v0.2.0";
 export const OFFLINE_URL = "https://n-cho-1-tan.pages.dev/";
 export const SELFHOST_URL = "selfhost.html";
 export const TERMS_URL = "terms.html";
