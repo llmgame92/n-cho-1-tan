@@ -4,6 +4,22 @@
 新しい版が上です。版の番号は `vX.Y.Z` で、ルールや遊び方が変わるときは Y を、不具合の直しだけのときは Z を上げます。
 版を出す手順は [docs/OPERATIONS.md](docs/OPERATIONS.md) の「版を出す」にあります。
 
+## [v0.2.1] - 2026-12-15
+
+共有したときの見え方と、検索に出すための設定です。ルールと遊び方は変わりません。
+
+### 画面と遊び方
+- ファビコン（`favicon.ico`・`favicon-32.png`・`apple-touch-icon.png`）を付けました。
+- X などで URL を共有したときに出る画像（`ogp.png`・1200×630）と、そのための OGP・Twitter カードのタグを付けました。1台で遊ぶ版とオンライン版で画像と文を分けています。
+
+### 検索
+- 原案者の確認が済んだので、公式の2つのサイトのトップを検索に出すようにしました（`X-Robots-Tag: noindex` と meta の noindex を外し、`canonical`・`robots.txt`・`sitemap.xml` を置きました）。
+- `404.html`・`terms.html`・`selfhost.html` は、これまでどおり検索に出しません。
+- 自分でホストする人向けの配布 zip は、これまでどおり検索に出ない設定です（`online/scripts/pack.sh` が `_headers` に noindex を足し、`robots.txt`・`sitemap.xml` を外します）。
+
+### 運営
+- 公開するフォルダに置いてよいファイルに `.xml`（`sitemap.xml`）を足しました（`scripts/check-public-dirs.mjs`、手元と試験の静的サーバー）。
+
 ## [v0.2.0] - 2026-12-13
 
 はじめての人が迷わないための改善と、ルールの変更です。
@@ -56,5 +72,6 @@
 ### 試験
 - 単体試験・結合試験・通し試験（3つのブラウザ × 2つの画面幅）と、GitHub の CI（秘密の混入の検査を含む）を足しました。
 
+[v0.2.1]: https://github.com/llmgame92/n-cho-1-tan/releases/tag/v0.2.1
 [v0.2.0]: https://github.com/llmgame92/n-cho-1-tan/releases/tag/v0.2.0
 [v0.1.0]: https://github.com/llmgame92/n-cho-1-tan/releases/tag/v0.1.0

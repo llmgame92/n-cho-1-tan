@@ -93,7 +93,9 @@ local/public/                   1台で遊ぶ版（このフォルダをその�
   index.html                    画面の骨組み・ダイアログ（ルール説明・デッキ編集・確認・コピー）。インラインのスクリプト・style 属性・onclick は無い
   404.html                      存在しないパスで返すページ（トップへのリンクだけ。スクリプトなし・CSS は /style.css）
   style.css                     見た目（両方の版で同じ部品の見た目は ui.css。shared/ui/ui.css の写し）
-  _headers                      Cloudflare Pages の応答ヘッダ（CSP・nosniff・Referrer-Policy・Permissions-Policy・検索に出さない）
+  _headers                      Cloudflare Pages の応答ヘッダ（CSP・nosniff・Referrer-Policy・Permissions-Policy）
+  favicon.ico ほか              ファビコン（favicon.ico・favicon-32.png・apple-touch-icon.png）と、共有したときの画像（ogp.png・1200×630）
+  robots.txt / sitemap.xml      検索エンジン向けの案内（公式のサイトだけ。配布 zip には入れない）
   js/                           ES modules（main.js が入口）
     main.js                     起動と、画面の操作の受け付け（document への委譲。ボタンは data-action で区別する）
     state.js                    ゲームの状態（state 1つ）と定数

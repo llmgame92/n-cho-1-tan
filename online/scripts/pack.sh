@@ -4,6 +4,7 @@
 # 入れるもの：README.md・core/・site/・試験用の項目を外した package.json と、それに合わせた package-lock.json
 #             （wrangler とその依存だけ。版はリポジトリの lock と同じに固定する：scripts/prune-lock.mjs）。
 # 入れないもの：zip 自体・node_modules・.wrangler・.dev.vars・運営者用の admin.sh・試験（test/・e2e/・wrangler.test.jsonc・wrangler.e2e.jsonc）。
+# 配布物の画面は検索に出ない設定にする（_headers に X-Robots-Tag: noindex を足し、robots.txt・sitemap.xml を外す）。
 # core/wrangler.jsonc の MAINTENANCE は、リポジトリで "1"（停止モード）にしてあっても、zip の中では必ず "0" にする。
 set -e
 cd "$(dirname "$0")/.."
@@ -42,6 +43,15 @@ node scripts/prune-lock.mjs "$SRC/package-lock.json" "$TMP/pkg/package.json" "$T
 cp "$SRC/README.md" "$TMP/pkg/"
 rsync -a --exclude 'wrangler.test.jsonc' --exclude 'wrangler.e2e.jsonc' "$SRC/core" "$TMP/pkg/"
 rsync -a --exclude 'public/download' "$SRC/site" "$TMP/pkg/"
+
+# 自分で立てたサーバーは検索に出さない（公式のサイトだけを検索に出す。robots.txt・sitemap.xml は公式の URL なので入れない）
+rm -f "$TMP/pkg/site/public/robots.txt" "$TMP/pkg/site/public/sitemap.xml"
+awk '{ print } $0 == "/*" && !done { print "  X-Robots-Tag: noindex, nofollow"; done = 1 }' "$TMP/pkg/site/public/_headers" > "$TMP/_headers"
+mv "$TMP/_headers" "$TMP/pkg/site/public/_headers"
+if ! grep -q 'X-Robots-Tag: noindex, nofollow' "$TMP/pkg/site/public/_headers"; then
+  echo "pack.sh: site/public/_headers に noindex を入れられませんでした" >&2
+  exit 1
+fi
 
 # 停止モードのまま配らない
 sed -E 's/("MAINTENANCE"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"0"/' "$TMP/pkg/core/wrangler.jsonc" > "$TMP/wrangler.jsonc"

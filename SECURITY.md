@@ -57,7 +57,6 @@ X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
 X-Frame-Options: DENY
-X-Robots-Tag: noindex, nofollow
 ```
 
 - `blob:` は今は使っていません。
@@ -108,7 +107,6 @@ localStorage を読み書きするのは `js/storage.js` だけで、キーは�
 ### 応答ヘッダ（`_headers`）
 
 ```
-X-Robots-Tag: noindex, nofollow
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 X-Frame-Options: DENY
@@ -117,6 +115,7 @@ Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), m
 ```
 
 - `connect-src 'self'` で、通信（`fetch`・WebSocket）は同じ場所だけです。スクリプト・スタイルは同じ場所のファイルだけで、インラインのものは動きません。
+- v0.2.1 から、公式の2つのサイトは検索に出します（`X-Robots-Tag: noindex` を外し、`robots.txt`・`sitemap.xml` を置きました。`404.html`・`terms.html`・`selfhost.html` は meta で検索に出しません）。自分でホストする人向けの配布 zip では、`online/scripts/pack.sh` が `_headers` に `X-Robots-Tag: noindex, nofollow` を足し、`robots.txt`・`sitemap.xml` を外すので、自分で立てたサーバーは検索に出ません。
 - `_headers` は Cloudflare Pages が静的ファイルに付けるものです。`/api/*`（Pages Functions → core）の応答には付きません。
 - 通し試験（`npm run e2e`）は、すべての試験でブラウザのコンソールのエラーを数えて失敗にします。部屋の鍵の試験（`online/e2e/online/lock.spec.js`）では、`securitypolicyviolation` が0件であることも確かめています。
 

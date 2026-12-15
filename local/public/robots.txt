@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://n-cho-1-tan.pages.dev/sitemap.xml

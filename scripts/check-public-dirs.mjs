@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const RULES = [
-  { dir: "local/public/", ok: /\.(html|css|js|png|svg|ico|webmanifest|txt)$|(^|\/)_headers$/ },
-  { dir: "online/site/public/", ok: /\.(html|css|js|png|svg|ico|webmanifest|txt)$|(^|\/)_headers$/ },
+  { dir: "local/public/", ok: /\.(html|css|js|png|svg|ico|webmanifest|txt|xml)$|(^|\/)_headers$/ },
+  { dir: "online/site/public/", ok: /\.(html|css|js|png|svg|ico|webmanifest|txt|xml)$|(^|\/)_headers$/ },
   { dir: "online/site/functions/", ok: /\.js$/ },
 ];
 const NG = /(^|\/)\.|(^|\/)(CLAUDE|AGENTS|README|SECURITY)\b|\.md$|\.map$|(^|\/)package(-lock)?\.json$|\.dev\.vars|\.env/i;
